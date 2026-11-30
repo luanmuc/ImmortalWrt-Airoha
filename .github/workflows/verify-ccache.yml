@@ -1,0 +1,68 @@
+name: Verify CCache
+
+# 专项验证：ccache 到底有没有被挂到编译器前面。
+# 不编译固件，只把 rules.mk 展开后的变量打出来，5 分钟内出结果。
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Clone Source(浅克隆源码)
+        run: |
+          git clone --depth 1 -b master-airoha \
+            https://github.com/luanmuc/immortalwrt.git openwrt
+          echo "OPENWRT_PATH=$PWD/openwrt" >> $GITHUB_ENV
+
+      - name: Install Minimal Deps(最小依赖)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential ccache python3 gawk flex bison \
+            libncurses-dev libssl-dev rsync unzip wget zstd
+          ccache --version | head -1
+
+      - name: Load Config(加载配置并补开关)
+        run: |
+          cd $OPENWRT_PATH
+          cp $GITHUB_WORKSPACE/config/xg-040g-md-master.config .config
+          make defconfig > /dev/null 2>&1
+          echo "===== defconfig 后（补开关之前） ====="
+          grep -n 'CCACHE\|^CONFIG_DEVEL' .config || echo "(无 CCACHE/DEVEL)"
+          grep -q '^CONFIG_DEVEL=y' .config || echo 'CONFIG_DEVEL=y' >> .config
+          grep -q '^CONFIG_CCACHE=y' .config || echo 'CONFIG_CCACHE=y' >> .config
+          echo "===== 补开关之后 ====="
+          grep -n 'CCACHE\|^CONFIG_DEVEL' .config
+
+      - name: Probe Variables(展开 rules.mk 看真实编译变量)
+        run: |
+          cd $OPENWRT_PATH
+          echo "########## 第一次探针（刚补完开关） ##########"
+          make -f $GITHUB_WORKSPACE/scripts/probe-ccache.mk TOPDIR=$PWD 2>&1 | grep -E 'PROBE|CONFIG_|TARGET_CC|HOSTCC|CCACHE'
+
+      - name: Probe After Regenerate(模拟编译期重新生成配置)
+        run: |
+          cd $OPENWRT_PATH
+          # 真正的编译会先跑 prepare-tmpinfo / syncconfig，这一步可能把
+          # Kconfig 里不可见的符号删掉，所以要再验一次
+          make prepare-tmpinfo > /tmp/prep.log 2>&1 || true
+          echo "===== prepare 之后 .config 里的 CCACHE ====="
+          grep -n 'CCACHE\|^CONFIG_DEVEL' .config || echo "!!! CCACHE/DEVEL 已被删除 !!!"
+          echo "########## 第二次探针（syncconfig 之后） ##########"
+          make -f $GITHUB_WORKSPACE/scripts/probe-ccache.mk TOPDIR=$PWD 2>&1 | grep -E 'PROBE|CONFIG_|TARGET_CC|HOSTCC|CCACHE'
+
+      - name: CCache Stats
+        run: |
+          export CCACHE_DIR=$OPENWRT_PATH/.ccache
+          echo "===== ccache 统计 ====="
+          ccache -s -v 2>&1 | head -30 || true
+          echo "===== 对象目录 ====="
+          du -sh "$CCACHE_DIR" 2>/dev/null || echo "(目录不存在)"
