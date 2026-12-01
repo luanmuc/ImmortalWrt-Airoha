@@ -153,7 +153,16 @@ jobs:
       env:
         DEBIAN_FRONTEND: noninteractive
       run: |
-        sudo bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
+        # 上游脚本第 100 行会 curl myip.ipip.net 判断出口 IP 归属，
+        # 判成中国就把 apt 源换成 mirrors.cloud.tencent.com。GitHub 的 runner
+        # 在境外，拉腾讯云镜像极慢，实测两轮卡在这一步 28 分钟以上没动静。
+        # 这里把这个检测域名黑洞掉，让它的 curl 直接失败、CHN_NET 保持为空，
+        # 脚本就会老老实实用官方源。不 patch 脚本本身是因为上游随时会改。
+        sudo sh -c 'grep -q myip.ipip.net /etc/hosts || echo "0.0.0.0 myip.ipip.net" >> /etc/hosts'
+        echo "已阻断 IP 归属检测，本步骤将使用官方 apt 源"
+
+        # 兜底：万一官方源也慢，25 分钟直接掐断，别像之前那样无进展地耗着
+        sudo timeout 1500 bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
         sudo -E apt -yqq install dos2unix
         sudo -E apt -yqq install libfuse-dev
         sudo -E apt -yqq autoremove --purge
