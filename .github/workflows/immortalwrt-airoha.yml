@@ -63,6 +63,11 @@ on:
         required: false
         default: ''
         type: string
+      debug_enabled:
+        description: '🐞 调试模式：编译前起一个 tmate 会话，可以用 SSH 进 runner 现场看目录和配置。会话会一直等到你连上或 60 分钟超时，平时别勾'
+        required: false
+        default: false
+        type: boolean
 
 env:
   DRAM_SIZE: ${{ github.event.inputs.dram_size }}
@@ -94,9 +99,21 @@ env:
   RELEASE_MODE: ${{ github.event.inputs.release || 'auto' }}
   TZ: Asia/Shanghai
 
+# 同一变体 + 同一分支只允许一个构建在跑。
+# 之前手快连点两次触发过：两个 runner 同时下载 1.4G 的 dl、同时编译、
+# 同时抢同一族缓存 key，谁都没好处。cancel-in-progress 保持 false，
+# 免得新触发把正在跑的那一轮打死。
+concurrency:
+  group: build-${{ inputs.device_variant }}-${{ inputs.repo_branch || 'master-airoha' }}
+  cancel-in-progress: false
+
 jobs:
   Build:
     name: ${{ matrix.device }}
+    # job 级兜底超时。Compile Firmware 那一步自己有 240 分钟，
+    # 但整条链路（clone + feeds + 编译 + 打包 + 发布）加起来会更长；
+    # 之前有过一轮跑到 302 分钟悬挂没人管，占着 runner 直到被回收。
+    timeout-minutes: 360
     # 锁 24.04：init_build_environment.sh 只认 focal/jammy/noble/bookworm/trixie，
     # ubuntu-latest 已滚到 26.04，会在初始化阶段直接 "Unsupported OS" 退出
     runs-on: ubuntu-24.04
@@ -197,6 +214,15 @@ jobs:
         if [ "$JOBS" -lt 4 ]; then JOBS=4; fi
         echo "内存 ${MEM_MB}MB / ${NCORE} 核 → 并行 -j${JOBS}"
         echo "JOBS=$JOBS" >> $GITHUB_ENV
+
+    - name: Setup tmate Session(开启调试会话)
+      # 勾了 debug_enabled 才有这一步。连上去能直接看 openwrt/.config、
+      # build_dir 的报错现场、feeds 是否装全，比翻日志快得多。
+      # 不加 timeout：tmate 自己会等到有人连上或超时，加了会提前掐断。
+      if: ${{ github.event.inputs.debug_enabled == 'true' }}
+      uses: mxschmitt/action-tmate@v3
+      with:
+        limit-access-to-actor: true
 
     - name: Checkout
       uses: actions/checkout@v7
@@ -806,13 +832,15 @@ jobs:
         export CCACHE_DIR="$OPENWRT_PATH/.ccache"
         ccache -z > /dev/null 2>&1 || true
         echo "并行度 -j$JOBS，详细日志写入 $LOG"
-        date +%s > /tmp/t_start
+        T0=$(date +%s)
+        echo "T_START=$T0" >> "$GITHUB_ENV"
         # V=s 会打出每个包的完整编译命令行。不直接往 Actions 控制台灌：
         # 单步日志超过 4MB 就会被截断，报错往往刚好在截断之后。
         # 完整日志落文件，网页只回显尾部与错误行，全文上传成 artifact。
         set -o pipefail
         if (yes '' || true) | make -j"$JOBS" V=s > "$LOG" 2>&1; then
           echo "status=success" >> $GITHUB_OUTPUT
+          echo "COMPILE_STATUS=success" >> $GITHUB_ENV
           echo "::group::编译完成，日志尾部"
           tail -25 "$LOG"
           echo "::endgroup::"
@@ -830,6 +858,7 @@ jobs:
           if (yes '' || true) | make -j1 V=sc >> "$LOG" 2>&1; then
             echo "::warning::单线程重试通过 —— 判定为并行竞争，按成功继续"
             echo "status=success" >> $GITHUB_OUTPUT
+            echo "COMPILE_STATUS=success(单线程重试通过)" >> $GITHUB_ENV
           else
             echo "::error::单线程重试仍失败，这是真实编译错误"
             tail -80 "$LOG"
@@ -842,7 +871,9 @@ jobs:
         echo "FILE_DATE=$(date +"%Y.%m.%d")" >> $GITHUB_ENV
 
     - name: CCache Stats(查看 ccache 命中率)
-      # 以前只能靠编译耗时猜命中率，这里直接把统计打进日志
+      # 以前只能靠编译耗时猜命中率，这里直接把统计打进日志。
+      # 同时解析出命中率写进 job summary，并在低于阈值时主动告警 ——
+      # 缓存退化（比如 Kconfig 又把 CONFIG_CCACHE 吞了）以前只有翻日志才发现。
       if: always()
       run: |
         export CCACHE_DIR="$OPENWRT_PATH/.ccache"
@@ -850,6 +881,33 @@ jobs:
         ccache -s -v 2>/dev/null || echo "(ccache 未安装或无统计)"
         echo "===== 对象目录 ====="
         du -sh "$OPENWRT_PATH/.ccache" 2>/dev/null || echo "(目录不存在)"
+
+        RATE=$(ccache -s 2>/dev/null | awk '
+          /^Hits:/ {gsub(/%/,"",$NF); h=$NF}
+          END {if (h != "") print h}')
+        SIZE=$(du -sm "$OPENWRT_PATH/.ccache" 2>/dev/null | cut -f1)
+        [ -z "$SIZE" ] && SIZE=0
+        echo "解析结果: 命中率=${RATE:-未知}% 体积=${SIZE}MB"
+
+        {
+          echo "### ccache"
+          echo ""
+          echo "| 指标 | 值 |"
+          echo "|---|---|"
+          echo "| 单轮命中率 | ${RATE:-未知}% |"
+          echo "| 对象目录 | ${SIZE} MB |"
+          echo "| 上限 | $CCACHE_MAXSIZE |"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        if [ -n "$RATE" ]; then
+          if [ "$RATE" -lt 5 ] 2>/dev/null; then
+            echo "::warning::ccache 命中率只有 ${RATE}%，基本没起作用。先确认 .config 里 CONFIG_DEVEL 和 CONFIG_CCACHE 都还在 —— DEVEL 不开时 CCACHE 这个符号在 Kconfig 里不可见，make 会把手写的 CONFIG_CCACHE=y 当无效行静默删掉"
+          elif [ "$RATE" -lt 20 ] 2>/dev/null; then
+            echo "::warning::ccache 命中率 ${RATE}%，偏低于常态（本仓库实测稳定在 39% 左右）"
+          else
+            echo "::notice::ccache 命中率 ${RATE}%，正常"
+          fi
+        fi
 
     - name: Free Disk For Cache(压缩前腾出磁盘)
       # 第 10 轮 Save 失败的根因：.ccache 涨到 5.1G，压缩时要写 cache.tzst，
@@ -1378,6 +1436,34 @@ jobs:
         path: ${{ env.FIRMWARE_PATH }}
         retention-days: 30
 
+    - name: Build Metrics(构建指标)
+      # 每轮的耗时、体积、命中率以前只活在日志里，日志一清就全没了。
+      # 这里固化进 job summary：以后想回答「这轮为什么慢」不用再翻日志。
+      if: always()
+      run: |
+        {
+          echo "### 📊 本次构建"
+          echo ""
+          echo "| 指标 | 值 |"
+          echo "|---|---|"
+          echo "| 提交 | \`${GITHUB_SHA:0:7}\` |"
+          echo "| 分支 | \`${REPO_BRANCH}\` |"
+          echo "| 变体 | \`${DEVICE_VARIANT}\` |"
+          echo "| 编译状态 | ${COMPILE_STATUS:-未执行} |"
+          if [ -n "${T_START:-}" ] && [ "$T_START" != "0" ]; then
+            echo "| 编译耗时 | $(( ($(date +%s) - T_START) / 60 )) 分钟 |"
+          fi
+          if [ -d "$OPENWRT_PATH/bin/targets" ]; then
+            SZ=$(du -sm "$OPENWRT_PATH/bin/targets" 2>/dev/null | cut -f1)
+            echo "| 产物总体积 | ${SZ:-0} MB |"
+            ITB=$(find "$OPENWRT_PATH/bin/targets" -name '*sysupgrade.itb' -printf '%s\n' 2>/dev/null | head -1)
+            [ -n "$ITB" ] && echo "| sysupgrade.itb | $((ITB/1024/1024)) MB |"
+          fi
+          if [ -f "$OPENWRT_PATH/.ccache/ccache.conf" ]; then
+            echo "| ccache 上限 | $(grep -i max_size "$OPENWRT_PATH/.ccache/ccache.conf" 2>/dev/null | cut -d= -f2 | tr -d ' ') |"
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+
     - name: Artifact Summary(下载说明)
       if: steps.compile.outputs.status == 'success' && env.PUBLISH_RELEASE != 'true'
       env:
@@ -1463,3 +1549,65 @@ jobs:
         bash "$GITHUB_WORKSPACE/scripts/publish-pages.sh" \
           "$PAGES" \
           "选包页：更新 $REPO_BRANCH 索引（$RELEASE_TAG）"
+
+  Notify:
+    name: Failure Notice(失败通知)
+    # 只在构建真的挂了或被人取消时进来。成功时不占 runner、不发通知。
+    needs: Build
+    if: always() && (needs.Build.result == 'failure' || needs.Build.result == 'cancelled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+    - name: Open Issue(开一条 issue)
+      # 以前编译挂了只能自己刷 Actions 页面看。写进 issue 至少有个落点，
+      # 手机上也能收到 GitHub 的 issue 通知。
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        RESULT: ${{ needs.Build.result }}
+      run: |
+        set -u
+        REPO="${{ github.repository }}"
+        SHA="${{ github.sha }}"
+        SHORT="${SHA:0:7}"
+        TITLE="构建失败 ${SHORT} (${RESULT})"
+
+        # 同一个 commit 已经有未关闭的同类 issue 就不再重复开
+        EXIST=$(curl -s -H "Authorization: token $GH_TOKEN" \
+          "https://api.github.com/repos/$REPO/issues?state=open&per_page=50" \
+          | jq -r --arg t "$TITLE" '.[] | select(.title == $t) | .number' | head -1)
+        if [ -n "$EXIST" ]; then
+          echo "已存在 issue #$EXIST，追加评论"
+          curl -s -o /dev/null -X POST -H "Authorization: token $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/issues/$EXIST/comments" \
+            -d "{\"body\":\"又失败了一次：${{ github.server_url }}/$REPO/actions/runs/${{ github.run_id }}\"}"
+          exit 0
+        fi
+
+        BODY=$(cat <<EOF
+        **结论**：\`$RESULT\`
+
+        | 项 | 值 |
+        |---|---|
+        | 运行 | ${{ github.server_url }}/$REPO/actions/runs/${{ github.run_id }} |
+        | 提交 | \`$SHORT\` |
+        | 分支 | \`${{ inputs.repo_branch || 'master-airoha' }}\` |
+        | 变体 | \`${{ inputs.device_variant }}\` |
+        | 发布方式 | \`${{ inputs.release || 'auto' }}\` |
+        | 触发人 | @${{ github.actor }} |
+
+        日志全文在运行页面的 Artifacts 里（\`build-log-xg-040g-md\`），
+        失败行通常在 \`build.log\` 里搜 \`Error\` 或 \`*** [\` 能看到。
+        EOF
+        )
+        # 剥掉 heredoc 带进来的缩进，否则正文会被 Markdown 当成代码块
+        BODY=$(printf '%s\n' "$BODY" | sed 's/^        //')
+
+        curl -s -o /dev/null -X POST -H "Authorization: token $GH_TOKEN" \
+          -H "Accept: application/vnd.github+json" \
+          "https://api.github.com/repos/$REPO/issues" \
+          -d "$(jq -n --arg t "$TITLE" --arg b "$BODY" '{title:$t, body:$b}')"
+        echo "已开 issue: $TITLE"
