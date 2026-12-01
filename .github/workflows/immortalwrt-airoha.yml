@@ -891,8 +891,10 @@ jobs:
         echo "===== 对象目录 ====="
         du -sh "$OPENWRT_PATH/.ccache" 2>/dev/null || echo "(目录不存在)"
 
+        # ccache -s 的 "Hits:" 前面有缩进，^Hits: 匹配不上；
+        # 且末字段是 "(39.31%)" 这种带括号和百分号的，要一起剥掉
         RATE=$(ccache -s 2>/dev/null | awk '
-          /^Hits:/ {gsub(/%/,"",$NF); h=$NF}
+          /^[[:space:]]*Hits:/ {n=$NF; gsub(/[()%]/,"",n); h=n}
           END {if (h != "") print h}')
         SIZE=$(du -sm "$OPENWRT_PATH/.ccache" 2>/dev/null | cut -f1)
         [ -z "$SIZE" ] && SIZE=0
@@ -909,13 +911,25 @@ jobs:
         } >> "$GITHUB_STEP_SUMMARY"
 
         if [ -n "$RATE" ]; then
-          if [ "$RATE" -lt 5 ] 2>/dev/null; then
-            echo "::warning::ccache 命中率只有 ${RATE}%，基本没起作用。先确认 .config 里 CONFIG_DEVEL 和 CONFIG_CCACHE 都还在 —— DEVEL 不开时 CCACHE 这个符号在 Kconfig 里不可见，make 会把手写的 CONFIG_CCACHE=y 当无效行静默删掉"
-          elif [ "$RATE" -lt 20 ] 2>/dev/null; then
-            echo "::warning::ccache 命中率 ${RATE}%，偏低于常态（本仓库实测稳定在 39% 左右）"
-          else
-            echo "::notice::ccache 命中率 ${RATE}%，正常"
-          fi
+          # 39.31 是小数，bash 的 [ -lt ] 只吃整数会报
+          # "integer expression expected"，用 awk 做比较
+          LEVEL=$(awk -v r="$RATE" 'BEGIN{
+            if (r+0 < 5) print "low";
+            else if (r+0 < 20) print "mid";
+            else print "ok"}')
+          case "$LEVEL" in
+            low)
+              echo "::warning::ccache 命中率只有 ${RATE}%，基本没起作用。先确认 .config 里 CONFIG_DEVEL 和 CONFIG_CCACHE 都还在 —— DEVEL 不开时 CCACHE 这个符号在 Kconfig 里不可见，make 会把手写的 CONFIG_CCACHE=y 当无效行静默删掉"
+              ;;
+            mid)
+              echo "::warning::ccache 命中率 ${RATE}%，偏低于常态（本仓库实测稳定在 39% 左右）"
+              ;;
+            *)
+              echo "::notice::ccache 命中率 ${RATE}%，正常"
+              ;;
+          esac
+        else
+          echo "::warning::没能从 ccache -s 的输出里解析出命中率"
         fi
 
     - name: Free Disk For Cache(压缩前腾出磁盘)
