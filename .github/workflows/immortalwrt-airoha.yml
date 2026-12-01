@@ -864,8 +864,10 @@ jobs:
         df -h /home/runner/work | tail -1
         du -sh "$OPENWRT_PATH/.ccache" "$OPENWRT_PATH/build_dir" "$OPENWRT_PATH/staging_dir" "$OPENWRT_PATH/bin" 2>/dev/null || true
         rm -rf "$OPENWRT_PATH"/build_dir/* 2>/dev/null || true
-        rm -rf "$OPENWRT_PATH"/staging_dir/* 2>/dev/null || true
         rm -rf "$OPENWRT_PATH"/tmp 2>/dev/null || true
+        # staging_dir 一个字节都不能删：Pack Bootloader Kit 找不到 ubinize 就是它。
+        # 带 OpenWrt -E 补丁的 ubinize 位于 staging_dir/host/bin/，
+        # 第 11 轮整目录删掉后打包步骤直接 error 退出。build_dir 才是几个 G 的大头。
         echo "===== 清理后 ====="
         df -h /home/runner/work | tail -1
 
