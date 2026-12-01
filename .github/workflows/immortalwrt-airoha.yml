@@ -87,7 +87,7 @@ env:
   #   ccache 上限 7G，全量实测 3.2G，换配置/加包后峰值约 4-5G
   # 合计上限 8.4G，留 1.6G 缓冲；且 GitHub 统计的是压缩后体积，
   # 实际占用还会更小。设 7G 是天花板不是会占满，不会把 dl 挤掉。
-  CCACHE_MAXSIZE: 7G
+  CCACHE_MAXSIZE: 4G
   # 并行度天花板。实际值由 Parallel Jobs 步骤按可用内存算出来
   JOBS_MAX: 8
   UPLOAD_BIN_DIR: false
@@ -851,6 +851,24 @@ jobs:
         echo "===== 对象目录 ====="
         du -sh "$OPENWRT_PATH/.ccache" 2>/dev/null || echo "(目录不存在)"
 
+    - name: Free Disk For Cache(压缩前腾出磁盘)
+      # 第 10 轮 Save 失败的根因：.ccache 涨到 5.1G，压缩时要写 cache.tzst，
+      # runner 剩余空间不够，报 "No space left on device"，tar 退出 2。
+      # 而 actions/cache/save 只把它当 warning 返回 0，Drop 于是照删旧条目，
+      # 结果新缓存没存上、旧缓存被删光。
+      # 编译已完成，build_dir 里只剩中间产物，删掉不影响 bin/ 里已生成的固件。
+      if: env.CACHE_TOOLCHAIN == 'true' && steps.compile.outputs.status == 'success'
+      continue-on-error: true
+      run: |
+        echo "===== 清理前 ====="
+        df -h /home/runner/work | tail -1
+        du -sh "$OPENWRT_PATH/.ccache" "$OPENWRT_PATH/build_dir" "$OPENWRT_PATH/staging_dir" "$OPENWRT_PATH/bin" 2>/dev/null || true
+        rm -rf "$OPENWRT_PATH"/build_dir/* 2>/dev/null || true
+        rm -rf "$OPENWRT_PATH"/staging_dir/* 2>/dev/null || true
+        rm -rf "$OPENWRT_PATH"/tmp 2>/dev/null || true
+        echo "===== 清理后 ====="
+        df -h /home/runner/work | tail -1
+
     - name: Save CCache(保存 ccache 对象缓存)
       # 用带 run_id 的唯一 key 保存：固定 key 的写法会撞上
       # "Unable to reserve cache ... another job may be creating this cache"，
@@ -864,11 +882,37 @@ jobs:
         path: ${{ github.workspace }}/openwrt/.ccache
         key: ccache-${{ steps.tckey.outputs.archpkg }}-${{ github.run_id }}
 
+    - name: Verify CCache Saved(确认缓存真的存上了)
+      # actions/cache/save 把 "No space left" 当 warning、步骤仍返回 success，
+      # 所以不能用它的 outcome 判断成败，必须回查 API 里有没有这个 key。
+      id: verifycc
+      if: env.CACHE_TOOLCHAIN == 'true' && steps.compile.outputs.status == 'success'
+      continue-on-error: true
+      run: |
+        set -u
+        key="ccache-${{ steps.tckey.outputs.archpkg }}-${{ github.run_id }}"
+        echo "查 key: $key"
+        for i in 1 2 3 4 5; do
+          found=$(curl -s -H "Authorization: token $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/caches?per_page=100" \
+            | jq -r --arg k "$key" '.actions_caches[] | select(.key == $k) | .size_in_bytes')
+          if [ -n "$found" ]; then
+            echo "缓存已入库 $key -> $((found/1024/1024)) MB"
+            exit 0
+          fi
+          echo "第 $i 次未查到，$( [ $i -lt 5 ] && echo '等 10 秒' || echo '放弃' )"
+          [ $i -lt 5 ] && sleep 10
+        done
+        echo "::error::存档未入库，跳过清理旧缓存"
+        exit 1
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
     - name: Drop Old CCache(清理旧 ccache 缓存)
       # 必须在保存成功之后删：保留本次刚存的那条，清掉更早的，
       # 否则每轮都会堆一条，10G 配额几轮就满。
       # 保存失败时什么都不删，避免把唯一一份也丢了。
-      if: env.CACHE_TOOLCHAIN == 'true' && steps.savecc.outcome == 'success'
+      if: env.CACHE_TOOLCHAIN == 'true' && steps.verifycc.outcome == 'success'
       continue-on-error: true
       run: |
         set -u
