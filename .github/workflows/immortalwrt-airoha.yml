@@ -385,11 +385,20 @@ jobs:
     - name: Redirect Runner Temp To Build Volume(缓存临时目录移到构建盘)
       # 根分区常年只剩 1.3G；actions/cache 默认把 cache.tzst 写到
       # /home/runner/work/_temp（根分区），.ccache 一压缩就 No space。
-      # 构建盘还有 80G+ 空闲，把 RUNNER_TEMP 指过去，缓存归档不再挤根分区。
-      # 后续 actions/cache 的 restore/save 都会读取这个环境变量。
+      # 构建盘还有 80G+ 空闲，两条路一起做：
+      # 1) 把 RUNNER_TEMP 指过去（部分 action 读环境变量）；
+      # 2) 把默认目录软链到构建盘（RUNNER_TEMP 若被 runner 固定，仍能落到大分区）。
+      continue-on-error: true
       run: |
         mkdir -p "$OPENWRT_PATH/tmp/_runner_temp"
         echo "RUNNER_TEMP=$OPENWRT_PATH/tmp/_runner_temp" >> "$GITHUB_ENV"
+        if [ -d /home/runner/work/_temp ] && [ ! -L /home/runner/work/_temp ]; then
+          rm -rf /home/runner/work/_temp
+        fi
+        if [ ! -e /home/runner/work/_temp ]; then
+          ln -s "$OPENWRT_PATH/tmp/_runner_temp" /home/runner/work/_temp
+        fi
+        ls -ld /home/runner/work/_temp
         df -h "$OPENWRT_PATH/tmp/_runner_temp"
 
     - name: Disable GDB Toolchain(关闭工具链 GDB)
