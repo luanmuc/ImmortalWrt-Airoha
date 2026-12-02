@@ -161,8 +161,10 @@ jobs:
         sudo sh -c 'grep -q myip.ipip.net /etc/hosts || echo "0.0.0.0 myip.ipip.net" >> /etc/hosts'
         echo "已阻断 IP 归属检测，本步骤将使用官方 apt 源"
 
-        # 兜底：万一官方源也慢，25 分钟直接掐断，别像之前那样无进展地耗着
-        sudo timeout 1500 bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
+        # 这里不加短超时。apt 在境外源的耗时波动极大：同一段逻辑实测
+        # 5.5 分钟到 25 分钟以上都出现过，用 timeout 1500 卡死过一次整轮
+        # （第 5 轮）。job 级的 timeout-minutes: 360 已经是兜底，不会再无限挂着。
+        sudo bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
         sudo -E apt -yqq install dos2unix
         sudo -E apt -yqq install libfuse-dev
         sudo -E apt -yqq autoremove --purge
