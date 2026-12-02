@@ -516,9 +516,14 @@ jobs:
         fi
 
         cd $OPENWRT_PATH
-        # 本仓库 packages/ 下的包（luci-app-airoha-npu）挂成 src-link feed，
-        # 不进源码仓库。feeds.conf 优先于 feeds.conf.default。
+        # feeds 的 lookup_package 按 feeds.conf 行序遍历，先命中先赢。
+        # 插件仓放第一行：重名包（luci-theme-argon、adguardhome）一律走 luanmuc 版，
+        # 官方 feed 的旧版不会被采用。
+        # 本仓库 packages/ 挂成 src-link 放最后 —— 这些包（kmod-oaf / appfilter /
+        # luci-app-oaf / luci-app-airoha-npu）官方没有同名项，不会被顶。
         [ -f feeds.conf ] || cp feeds.conf.default feeds.conf
+        grep -q "^src-git luanmuc " feeds.conf || \
+          sed -i '1i src-git luanmuc https://github.com/luanmuc/openwrt-plugins.git;main' feeds.conf
         grep -q "^src-link loong " feeds.conf || \
           echo "src-link loong $GITHUB_WORKSPACE/packages" >> feeds.conf
         ./scripts/feeds update -a
