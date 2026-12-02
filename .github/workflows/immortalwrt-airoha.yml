@@ -248,7 +248,7 @@ jobs:
             ack autoconf automake autopoint bc binutils bison build-essential bzip2 \
             ca-certificates ccache clang cmake cpio curl device-tree-compiler dos2unix \
             fakeroot fastjar file flex g++-multilib gawk gcc-multilib genisoimage gettext \
-            git gperf help2man intltool jq libbpf-dev libclang-dev libdw-dev libelf-dev \
+            git gperf help2man install-info intltool jq libbpf-dev libclang-dev libdw-dev libelf-dev \
             libfuse-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev \
             libncurses-dev libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld \
             llvm ninja-build nodejs p7zip p7zip-full patch pkgconf python3 python3-cryptography \
@@ -780,6 +780,25 @@ jobs:
             for n in fail:
                 print("::error::  %s" % n)
             sys.exit(1)
+        PY
+        # 关键包必须真的在 defconfig 后保留：插件仓缺包、依赖不闭合、feeds 扫描漏包，
+        # 都会让 make defconfig 静默丢掉对应行。这里提前失败，不再等到编译 100 分钟后的
+        # package/install 才报错。
+        python3 - <<'PY'
+        import re, sys
+        cfg = open(".config", encoding="utf-8").read()
+        required = [
+            "luci-lib-xterm", "luci-lib-taskd",
+            "luci-app-store", "luci-app-quickstart", "luci-app-homestyle",
+            "luci-app-adguardhome-tk",
+            "tar", "gzip", "xz-utils", "mount-utils",
+        ]
+        missing = [n for n in required
+                   if not re.search(r"^CONFIG_PACKAGE_%s=[ym]$" % re.escape(n), cfg, re.M)]
+        if missing:
+            print("::error::关键包未进入 .config（插件仓依赖/扫描问题）：" + " ".join(missing))
+            sys.exit(1)
+        print("关键包检查通过: " + " ".join(required))
         PY
         # 供 Release 正文引用；没有输入时也要有一行占位，否则正文里会留个空条目
         {
