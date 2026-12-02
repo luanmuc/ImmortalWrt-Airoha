@@ -382,6 +382,16 @@ jobs:
         VERSION_INFO=$(git show -s --date=short --format="提交: %an<br/>时间: %cd<br/>内容: %s<br/>hash: %H")
         echo "VERSION_INFO=$VERSION_INFO" >> $GITHUB_ENV
 
+    - name: Redirect Runner Temp To Build Volume(缓存临时目录移到构建盘)
+      # 根分区常年只剩 1.3G；actions/cache 默认把 cache.tzst 写到
+      # /home/runner/work/_temp（根分区），.ccache 一压缩就 No space。
+      # 构建盘还有 80G+ 空闲，把 RUNNER_TEMP 指过去，缓存归档不再挤根分区。
+      # 后续 actions/cache 的 restore/save 都会读取这个环境变量。
+      run: |
+        mkdir -p "$OPENWRT_PATH/tmp/_runner_temp"
+        echo "RUNNER_TEMP=$OPENWRT_PATH/tmp/_runner_temp" >> "$GITHUB_ENV"
+        df -h "$OPENWRT_PATH/tmp/_runner_temp"
+
     - name: Disable GDB Toolchain(关闭工具链 GDB)
       # CONFIG_GDB 在 TOOLCHAINOPTS 未开时是隐藏符号，.config 里的
       # "is not set" 会被 make defconfig 忽略，默认 y 仍会编 gdb。
@@ -1043,6 +1053,18 @@ jobs:
         restore-keys: |
           dl-${{ env.REPO_BRANCH }}-
 
+    - name: Restore Go Build Cache(恢复 Go 构建缓存)
+      # Go 1.24/1.27 的 bootstrap 和 sing-box 都用 tmp/go-build。
+      # 源码 tarball 在 dl 缓存里，但编译对象没有；单独缓存这一层，
+      # 让 golang-bootstrap 和 sing-box 的重复编译真正跳过。
+      id: gocache
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ env.OPENWRT_PATH }}/tmp/go-build
+        key: go-build-${{ steps.tckey.outputs.archpkg }}-${{ env.REPO_BRANCH }}
+        restore-keys: |
+          go-build-${{ steps.tckey.outputs.archpkg }}-
+
     - name: Download DL Package(下载DL软件包)
       run: |
         cd $OPENWRT_PATH
@@ -1211,30 +1233,40 @@ jobs:
         echo "===== 清理后 ====="
         df -h /home/runner/work | tail -1
 
-    - name: Check Root Disk For CCache(检查根分区空间)
-      # actions/cache/save 的 tar 临时文件落在根分区 /home/runner/work/_temp，
-      # 而根分区常年只剩 1.3G 左右；.ccache 约 4.8G 时压缩会写爆根分区，
-      # 轻则 cache save warning，重则 runner 直接因 No space left on device 崩溃，
-      # 把已经编译成功的整轮判成 failure。空间不足时明确跳过保存，不拿构建结果冒险。
+    - name: Check Root Disk For CCache(检查缓存临时空间)
+      # actions/cache/save 的 tar 临时文件默认落在 RUNNER_TEMP。
+      # 前面已把 RUNNER_TEMP 指到构建盘；这里仍按实际路径检查，
+      # 如果重定向没生效（又回到根分区 1.3G），就明确跳过保存，
+      # 不让 cache save 把已经编译成功的整轮拖成 runner 崩溃。
       id: ccache_space
       if: env.CACHE_TOOLCHAIN == 'true' && steps.compile.outputs.status == 'success'
       continue-on-error: true
       run: |
         set -u
+        cache_tmp="${RUNNER_TEMP:-/home/runner/work/_temp}"
         # 清掉上次保存失败遗留的临时归档；它们没有任何复用价值。
-        find /home/runner/work/_temp -maxdepth 2 -type f -name 'cache.tzst' -delete 2>/dev/null || true
-        find /tmp -maxdepth 2 -type f -name 'cache.tzst' -delete 2>/dev/null || true
-        avail_kb=$(df -Pk / | awk 'NR==2 {print $4}')
-        echo "根分区可用: ${avail_kb} KB"
-        echo "根分区:"
-        df -h / | tail -1
+        find "$cache_tmp" -maxdepth 2 -type f -name 'cache.tzst' -delete 2>/dev/null || true
+        avail_kb=$(df -Pk "$cache_tmp" | awk 'NR==2 {print $4}')
+        echo "缓存临时目录: $cache_tmp"
+        echo "可用: ${avail_kb} KB"
+        df -h "$cache_tmp" | tail -1
         # 4G 阈值：给 tar/zstd 和 runner 自身留出余量。
         if [ "${avail_kb:-0}" -ge 4194304 ]; then
           echo "can_save=true" >> "$GITHUB_OUTPUT"
         else
           echo "can_save=false" >> "$GITHUB_OUTPUT"
-          echo "::warning::根分区仅 ${avail_kb} KB，跳过 ccache 保存；本轮固件不受影响"
+          echo "::warning::缓存临时空间仅 ${avail_kb} KB，跳过 ccache/Go 缓存保存；本轮固件不受影响"
         fi
+
+    - name: Save Go Build Cache(保存 Go 构建缓存)
+      # 与 ccache 分开存：Go 的对象缓存是内容寻址的，跨轮复用安全。
+      # 缓存命中时不再重复保存；空间不足时上面的空间检查会拦住。
+      if: env.CACHE_TOOLCHAIN == 'true' && steps.compile.outputs.status == 'success' && steps.ccache_space.outputs.can_save == 'true' && steps.gocache.outputs.cache-hit != 'true'
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ env.OPENWRT_PATH }}/tmp/go-build
+        key: ${{ steps.gocache.outputs.cache-primary-key }}
 
     - name: Save CCache(保存 ccache 对象缓存)
       # 用带 run_id 的唯一 key 保存：固定 key 的写法会撞上
