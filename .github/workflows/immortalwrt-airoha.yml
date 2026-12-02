@@ -1198,13 +1198,38 @@ jobs:
         echo "===== 清理后 ====="
         df -h /home/runner/work | tail -1
 
+    - name: Check Root Disk For CCache(检查根分区空间)
+      # actions/cache/save 的 tar 临时文件落在根分区 /home/runner/work/_temp，
+      # 而根分区常年只剩 1.3G 左右；.ccache 约 4.8G 时压缩会写爆根分区，
+      # 轻则 cache save warning，重则 runner 直接因 No space left on device 崩溃，
+      # 把已经编译成功的整轮判成 failure。空间不足时明确跳过保存，不拿构建结果冒险。
+      id: ccache_space
+      if: env.CACHE_TOOLCHAIN == 'true' && steps.compile.outputs.status == 'success'
+      continue-on-error: true
+      run: |
+        set -u
+        # 清掉上次保存失败遗留的临时归档；它们没有任何复用价值。
+        find /home/runner/work/_temp -maxdepth 2 -type f -name 'cache.tzst' -delete 2>/dev/null || true
+        find /tmp -maxdepth 2 -type f -name 'cache.tzst' -delete 2>/dev/null || true
+        avail_kb=$(df -Pk / | awk 'NR==2 {print $4}')
+        echo "根分区可用: ${avail_kb} KB"
+        echo "根分区:"
+        df -h / | tail -1
+        # 4G 阈值：给 tar/zstd 和 runner 自身留出余量。
+        if [ "${avail_kb:-0}" -ge 4194304 ]; then
+          echo "can_save=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "can_save=false" >> "$GITHUB_OUTPUT"
+          echo "::warning::根分区仅 ${avail_kb} KB，跳过 ccache 保存；本轮固件不受影响"
+        fi
+
     - name: Save CCache(保存 ccache 对象缓存)
       # 用带 run_id 的唯一 key 保存：固定 key 的写法会撞上
       # "Unable to reserve cache ... another job may be creating this cache"，
       # 上一轮 3.2G 的对象就是这么丢的。
       # 不看 cache-hit：ccache 是增量资产，命中也要把本轮新增对象并进去。
       id: savecc
-      if: env.CACHE_TOOLCHAIN == 'true' && steps.compile.outputs.status == 'success'
+      if: env.CACHE_TOOLCHAIN == 'true' && steps.compile.outputs.status == 'success' && steps.ccache_space.outputs.can_save == 'true'
       continue-on-error: true
       uses: actions/cache/save@v4
       with:
@@ -1215,7 +1240,7 @@ jobs:
       # actions/cache/save 把 "No space left" 当 warning、步骤仍返回 success，
       # 所以不能用它的 outcome 判断成败，必须回查 API 里有没有这个 key。
       id: verifycc
-      if: env.CACHE_TOOLCHAIN == 'true' && steps.compile.outputs.status == 'success'
+      if: env.CACHE_TOOLCHAIN == 'true' && steps.compile.outputs.status == 'success' && steps.savecc.outcome == 'success'
       continue-on-error: true
       run: |
         set -u
