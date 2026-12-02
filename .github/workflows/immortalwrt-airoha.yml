@@ -90,7 +90,7 @@ env:
   # 默认值；由 Generate Variables 按机型覆写（MF 是 an7583）
   DEVICE_SUBTARGET: an7581
   CONFIG_FILE: config/xg-040g-md-master.config
-  # 只缓存 ccache 与 dl。staging_dir 绝对不能跨 runner 缓存：
+  # 缓存 ccache、dl 与 Go 构建对象。staging_dir 绝对不能跨 runner 缓存：
   # 里面全是绝对路径和 stamp 时间戳，恢复后 make 判定过期会把 host 工具
   # 全部重编（实测 52 个），比不缓存还慢 10 分钟。
   CACHE_TOOLCHAIN: true
@@ -1077,6 +1077,48 @@ jobs:
         restore-keys: |
           dl-${{ env.REPO_BRANCH }}-
 
+    - name: Go Cache Key(计算 Go 缓存键)
+      # GitHub Actions 的缓存 key 不可覆盖：固定 key 只能存第一版，
+      # 后续新增的 Go 对象会永远保存不进去。这里把真正影响 Go 编译结果的
+      # 输入（.config、Go/sing-box 包版本、init_mode、版本覆盖）算进 key。
+      # 配置不变时 key 不变，仍能复用；配置或包版本变了就生成新 key。
+      id: gokey
+      env:
+        ARCHPKG: ${{ steps.tckey.outputs.archpkg }}
+      run: |
+        set -eu
+        cd "$OPENWRT_PATH"
+        meta=$(mktemp)
+        {
+          echo "repo_branch=$REPO_BRANCH"
+          echo "init_mode=${INIT_MODE:-full}"
+          echo "archpkg=$ARCHPKG"
+          echo "pkg_versions=${PKG_VERSIONS:-}"
+          sha256sum .config
+          if [ -f "$GITHUB_WORKSPACE/config/pkg-versions.txt" ]; then
+            sha256sum "$GITHUB_WORKSPACE/config/pkg-versions.txt"
+          fi
+          # Go 工具链自身的版本/哈希，以及 sing-box 的版本/哈希
+          find feeds -type f -path '*golang*' -name Makefile -print0 2>/dev/null \
+            | sort -z \
+            | xargs -0 -r grep -H -E '^(PKG_VERSION|PKG_HASH|PKG_SOURCE_VERSION|PKG_SOURCE_URL):=' 2>/dev/null || true
+          if [ -f feeds/packages/net/sing-box/Makefile ]; then
+            grep -H -E '^(PKG_VERSION|PKG_HASH|PKG_SOURCE_VERSION|PKG_SOURCE_URL):=' \
+              feeds/packages/net/sing-box/Makefile || true
+          fi
+          # 本轮被版本覆盖的包也要纳入 key，避免换了版本还吃旧对象
+          for t in ${PKG_VER_TARGETS:-}; do
+            if [ -f "$t/Makefile" ]; then
+              grep -H -E '^(PKG_VERSION|PKG_HASH|PKG_SOURCE_VERSION|PKG_SOURCE_URL):=' "$t/Makefile" || true
+            fi
+          done
+        } > "$meta"
+        GO_HASH=$(sha256sum "$meta" | cut -c1-16)
+        rm -f "$meta"
+        KEY="go-build-${ARCHPKG}-${REPO_BRANCH}-${INIT_MODE:-full}-${GO_HASH}"
+        echo "key=$KEY" >> "$GITHUB_OUTPUT"
+        echo "Go 缓存键: $KEY"
+
     - name: Restore Go Build Cache(恢复 Go 构建缓存)
       # Go 1.24/1.27 的 bootstrap 和 sing-box 都用 tmp/go-build。
       # 源码 tarball 在 dl 缓存里，但编译对象没有；单独缓存这一层，
@@ -1085,8 +1127,10 @@ jobs:
       uses: actions/cache/restore@v4
       with:
         path: ${{ env.OPENWRT_PATH }}/tmp/go-build
-        key: go-build-${{ steps.tckey.outputs.archpkg }}-${{ env.REPO_BRANCH }}
+        key: ${{ steps.gokey.outputs.key }}
         restore-keys: |
+          go-build-${{ steps.tckey.outputs.archpkg }}-${{ env.REPO_BRANCH }}-
+          go-build-${{ steps.tckey.outputs.archpkg }}-${{ env.REPO_BRANCH }}
           go-build-${{ steps.tckey.outputs.archpkg }}-
 
     - name: Download DL Package(下载DL软件包)
@@ -1234,6 +1278,22 @@ jobs:
           echo "::warning::没能从 ccache -s 的输出里解析出命中率"
         fi
 
+    - name: DTB Baseline Check(设备树基准比对)
+      # 必须放在 Free Disk For Cache 之前：那一步会删 build_dir，
+      # 之后再来找 dtb 必然报“还没编译”，真正的漂移反而被假警报掩盖。
+      # 只读 build_dir，不动源码树，因此每次编译都跑。
+      # 刻意不 fail 整个流程 —— 这是「提醒去看」，不是「构建坏了」。
+      if: steps.compile.outputs.status == 'success'
+      continue-on-error: true
+      run: |
+        sudo apt-get install -y device-tree-compiler >/dev/null 2>&1 || true
+        # 抓「dts 编得过、刷进去没网、日志无声」那一类
+        #（25.12 线的 pcs -> pcs-handle 就是这么漏过去的）
+        if ! bash "$GITHUB_WORKSPACE/scripts/check-drift.sh" dtb -o "$OPENWRT_PATH" > dtb.log 2>&1; then
+          echo "::warning::dtb 与 golden 基准不一致，详见下方"
+        fi
+        cat dtb.log
+
     - name: Free Disk For Cache(压缩前腾出磁盘)
       # 第 10 轮 Save 失败的根因：.ccache 涨到 5.1G，压缩时要写 cache.tzst，
       # runner 剩余空间不够，报 "No space left on device"，tar 退出 2。
@@ -1284,13 +1344,65 @@ jobs:
 
     - name: Save Go Build Cache(保存 Go 构建缓存)
       # 与 ccache 分开存：Go 的对象缓存是内容寻址的，跨轮复用安全。
-      # 缓存命中时不再重复保存；空间不足时上面的空间检查会拦住。
+      # 缓存 key 精确命中时不再重复保存；空间不足时上面的空间检查会拦住。
+      id: savego
       if: env.CACHE_TOOLCHAIN == 'true' && steps.compile.outputs.status == 'success' && steps.ccache_space.outputs.can_save == 'true' && steps.gocache.outputs.cache-hit != 'true'
       continue-on-error: true
       uses: actions/cache/save@v4
       with:
         path: ${{ env.OPENWRT_PATH }}/tmp/go-build
-        key: ${{ steps.gocache.outputs.cache-primary-key }}
+        key: ${{ steps.gokey.outputs.key }}
+
+    - name: Verify Go Build Cache Saved(确认 Go 缓存真的存上了)
+      # actions/cache/save 会把部分失败当 warning 返回 success，
+      # Go 缓存没有 ccache 那样的回查就会被“绿色”骗过去。
+      id: verifygo
+      if: env.CACHE_TOOLCHAIN == 'true' && steps.compile.outputs.status == 'success' && steps.ccache_space.outputs.can_save == 'true' && steps.savego.outcome == 'success'
+      continue-on-error: true
+      run: |
+        set -u
+        key="${{ steps.gokey.outputs.key }}"
+        echo "查 key: $key"
+        for i in 1 2 3 4 5; do
+          found=$(curl -s -H "Authorization: token $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/caches?per_page=100" \
+            | jq -r --arg k "$key" '.actions_caches[] | select(.key == $k) | .size_in_bytes')
+          if [ -n "$found" ]; then
+            echo "Go 缓存已入库 $key -> $((found/1024/1024)) MB"
+            exit 0
+          fi
+          echo "第 $i 次未查到，$( [ $i -lt 5 ] && echo '等 10 秒' || echo '放弃' )"
+          [ $i -lt 5 ] && sleep 10
+        done
+        echo "::error::Go 缓存未入库"
+        exit 1
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Drop Old Go Cache(清理旧 Go 构建缓存)
+      # 新 key 带配置哈希，长期会积累多条；保留本次刚存的，清掉同架构旧条目。
+      # 保存失败时什么都不删，避免把唯一一份也丢掉。
+      if: env.CACHE_TOOLCHAIN == 'true' && steps.verifygo.outcome == 'success'
+      continue-on-error: true
+      run: |
+        set -u
+        keep="$KEEP"
+        prefix="go-build-${{ steps.tckey.outputs.archpkg }}-"
+        echo "保留: $keep"
+        ids=$(curl -s -H "Authorization: token $GH_TOKEN" \
+          "https://api.github.com/repos/${{ github.repository }}/actions/caches?per_page=100" \
+          | jq -r --arg keep "$keep" --arg prefix "$prefix" \
+              '.actions_caches[] | select(.key | startswith($prefix)) | select(.key != $keep) | .id')
+        if [ -z "$ids" ]; then echo "没有需要清理的旧 Go 缓存条目"; fi
+        for id in $ids; do
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+            -H "Authorization: token $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/caches/$id")
+          echo "删除旧 Go 缓存 $id -> HTTP $code"
+        done
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        KEEP: ${{ steps.gokey.outputs.key }}
 
     - name: Save CCache(保存 ccache 对象缓存)
       # 用带 run_id 的唯一 key 保存：固定 key 的写法会撞上
@@ -1367,21 +1479,6 @@ jobs:
         path: /tmp/build.log
         retention-days: 7
         if-no-files-found: ignore
-
-    - name: DTB Baseline Check(设备树基准比对)
-      # 只对整理后的 master-airoha 线跑；老分支不受影响。
-      # 只读 build_dir，不动源码树，因此每次编译都跑。
-      # 刻意不 fail 整个流程 —— 这是「提醒去看」，不是「构建坏了」。
-      if: steps.compile.outputs.status == 'success'
-      continue-on-error: true
-      run: |
-        sudo apt-get install -y device-tree-compiler >/dev/null 2>&1 || true
-        # 抓「dts 编得过、刷进去没网、日志无声」那一类
-        #（25.12 线的 pcs -> pcs-handle 就是这么漏过去的）
-        if ! bash "$GITHUB_WORKSPACE/scripts/check-drift.sh" dtb -o "$OPENWRT_PATH" > dtb.log 2>&1; then
-          echo "::warning::dtb 与 golden 基准不一致，详见下方"
-        fi
-        cat dtb.log
 
     - name: Patch Fuzz Check(补丁偏移检查)
       # 默认关闭：这一项要 clean + 重新 prepare uboot-airoha 与内核，会改动源码树，
