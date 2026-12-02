@@ -390,16 +390,31 @@ jobs:
       # 2) 把默认目录软链到构建盘（RUNNER_TEMP 若被 runner 固定，仍能落到大分区）。
       continue-on-error: true
       run: |
-        mkdir -p "$OPENWRT_PATH/tmp/_runner_temp"
-        echo "RUNNER_TEMP=$OPENWRT_PATH/tmp/_runner_temp" >> "$GITHUB_ENV"
-        if [ -d /home/runner/work/_temp ] && [ ! -L /home/runner/work/_temp ]; then
-          rm -rf /home/runner/work/_temp
+        set -eu
+        target="$OPENWRT_PATH/tmp/_runner_temp"
+        mkdir -p "$target"
+        echo "RUNNER_TEMP=$target" >> "$GITHUB_ENV"
+        if [ -L /home/runner/work/_temp ]; then
+          echo "runner temp 已经是软链"
+          ls -ld /home/runner/work/_temp
+          df -h "$target"
+          exit 0
         fi
-        if [ ! -e /home/runner/work/_temp ]; then
-          ln -s "$OPENWRT_PATH/tmp/_runner_temp" /home/runner/work/_temp
+        if [ ! -d /home/runner/work/_temp ]; then
+          ln -s "$target" /home/runner/work/_temp
+          ls -ld /home/runner/work/_temp
+          df -h "$target"
+          exit 0
         fi
+        # 当前步骤的 GITHUB_ENV/GITHUB_OUTPUT 就在这个目录下。
+        # 先复制到构建盘，再替换原目录，路径不变、文件仍可写。
+        cp -a /home/runner/work/_temp/. "$target"/
+        backup="/home/runner/work/_temp_old_$(date +%s)"
+        mv /home/runner/work/_temp "$backup"
+        ln -s "$target" /home/runner/work/_temp
+        echo "旧 runner temp 留在 $backup"
         ls -ld /home/runner/work/_temp
-        df -h "$OPENWRT_PATH/tmp/_runner_temp"
+        df -h "$target"
 
     - name: Disable GDB Toolchain(关闭工具链 GDB)
       # CONFIG_GDB 在 TOOLCHAINOPTS 未开时是隐藏符号，.config 里的
