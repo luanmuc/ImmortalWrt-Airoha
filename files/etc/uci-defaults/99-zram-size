@@ -1,0 +1,7 @@
+#!/bin/sh
+# zram-swap 默认按 MemTotal 的一半分配，512MB 机器算下来约 245MB。
+# zram 里压着的数据本身也在内存中，占满一半会挤压正常进程，
+# 收到 192MB，够当 OOM 缓冲，也给 AdGuardHome 留出余量。
+uci -q set system.@system[0].zram_size_mb='192'
+uci -q commit system
+exit 0
