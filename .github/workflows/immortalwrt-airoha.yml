@@ -205,12 +205,13 @@ jobs:
         # 并行编译峰值吃内存，swap 给 4G 兜底，避免 OOM killer 打断 cc1plus
         swap-size-mb: 4096
         temp-reserve-mb: 100
-        root-reserve-mb: 8192
-        # 关键：不设这一项时，它把腾出来的空间挂在 /mnt，
-        # 而编译实际发生在 /home/runner/work（根分区），腾出的空间一点没用到。
-        # 日志里 "running out of disk space. Free space left: 99 MB" 就是这么来的。
-        # 把它挂到工作区父目录，后面 checkout / build_dir / ccache 全落在大分区上。
-        build-mount-path: /home/runner/work
+        root-reserve-mb: 1024
+        # 不要设 build-mount-path: /home/runner/work ——
+        # 那个目录下有 _actions（Actions 运行前下载的 action 代码），
+        # 一挂载就被盖住，actions/checkout 直接报
+        # "Can't find 'action.yml' under .../_actions/actions/checkout/v7"。
+        # 实测这台机器根分区本来就有 145G、可用 100G，
+        # 日志里偶发的 "Free space left: 99 MB" 是抽到了小盘机器，不是配置问题。
 
     - name: Parallel Jobs(按内存算并行度)
       id: jobs
