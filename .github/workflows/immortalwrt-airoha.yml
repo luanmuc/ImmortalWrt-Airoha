@@ -654,6 +654,16 @@ jobs:
           echo EXTRANOTEEOF
         } >> $GITHUB_ENV
 
+    - name: Hide Argon Config Menu(隐藏 Argon 配置菜单)
+      # luci-theme-argon 用 PKG_PROVIDES 声明自己就是 luci-app-argon-config，
+      # 没有独立包能禁。但 /usr/share/luci/menu.d 下的 json 是按文件路径合并的：
+      # 在源码树 files/ 里放一个同名空对象，打包时会覆盖原文件，
+      # 菜单项消失，主题本身的样式和登录页不受任何影响。
+      run: |
+        mkdir -p "$OPENWRT_PATH/files/usr/share/luci/menu.d"
+        printf '{}\n' > "$OPENWRT_PATH/files/usr/share/luci/menu.d/luci-app-argon-config.json"
+        echo "菜单覆盖已写入: $(cat "$OPENWRT_PATH/files/usr/share/luci/menu.d/luci-app-argon-config.json")"
+
     - name: Toolchain Cache Key(计算工具链缓存键)
       # key 只由「影响工具链的 .config 选项」+「tools/ 与 toolchain/ 目录内容」决定。
       # 不用 git log（cachewrtbuild 的做法）：它取整仓最后一次提交，我们仓库只有一个
