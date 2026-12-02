@@ -3,7 +3,8 @@
  * Copyright(c) 2026 destan19(TT) <www.fanchmwrt.com>  
 */
 #include <unistd.h>
-#include <sys/wait.h>#include <stdlib.h>
+#include <sys/wait.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <ctype.h>
@@ -278,7 +279,7 @@ appfilter_handle_dev_visit_list(struct ubus_context *ctx, struct ubus_object *ob
         if (page_size < 1) page_size = 15;
     }
 
-    char *mac = json_object_get_string(mac_obj);
+    const char *mac = json_object_get_string(mac_obj);
     client_node_t *node = find_client_node(mac);
 
     if (!node)
@@ -394,7 +395,7 @@ static int compare_app_stat_sort(const void *a, const void *b) {
     return 0;
 }
 
-void update_app_visit_time_list(char *mac, struct app_visit_stat_info *visit_info)
+void update_app_visit_time_list(const char *mac, struct app_visit_stat_info *visit_info)
 {
 	int i;
     client_node_t *node = find_client_node(mac);
@@ -448,7 +449,7 @@ void update_app_visit_time_list(char *mac, struct app_visit_stat_info *visit_inf
     }
 }
 
-void update_app_class_visit_time_list(char *mac, int *visit_time)
+void update_app_class_visit_time_list(const char *mac, int *visit_time)
 {
     client_node_t *node = find_client_node(mac);
     if (!node)
@@ -1587,7 +1588,7 @@ static int count_app_visit_record_rows(void)
     int count = 0;
     int rc = SQLITE_OK;
 
-    snprintf(db_path, sizeof(db_path), "%s/client.db", get_history_data_root_dir());
+    path_join_suffix(db_path, sizeof(db_path), get_history_data_root_dir(), "/client.db");
     if (access(db_path, F_OK) != 0) {
         return 0;
     }
@@ -3270,7 +3271,7 @@ struct json_object *fwx_api_get_app_history_records(struct json_object *req_obj)
 
     update_client_nickname();
 
-    snprintf(db_path, sizeof(db_path), "%s/client.db", get_history_data_root_dir());
+    path_join_suffix(db_path, sizeof(db_path), get_history_data_root_dir(), "/client.db");
     if (access(db_path, F_OK) != 0) {
         json_object_object_add(data_obj, "total_num", json_object_new_int(0));
         json_object_object_add(data_obj, "total_page", json_object_new_int(1));
@@ -3439,7 +3440,7 @@ struct json_object *fwx_api_dev_visit_time(struct json_object *req_obj) {
     
     struct app_visit_stat_info info;
     memset((char *)&info, 0x0, sizeof(info));
-    update_app_visit_time_list((char *)mac, &info);
+    update_app_visit_time_list(mac, &info);
     
     struct json_object *resp_obj = json_object_new_object();
     struct json_object *app_info_array = json_object_new_array();
@@ -3477,7 +3478,7 @@ struct json_object *fwx_api_app_class_visit_time(struct json_object *req_obj) {
     
     int app_class_visit_time[MAX_APP_TYPE];
     memset(app_class_visit_time, 0x0, sizeof(app_class_visit_time));
-    update_app_class_visit_time_list((char *)mac, app_class_visit_time);
+    update_app_class_visit_time_list(mac, app_class_visit_time);
     
     struct json_object *resp_obj = json_object_new_object();
     struct json_object *app_class_array = json_object_new_array();
@@ -4634,7 +4635,7 @@ static int get_x86_hwmon_temperature(void)
     }
 
     while ((hwmon_entry = readdir(hwmon_root)) != NULL) {
-        char hwmon_dir[256] = {0};
+        char hwmon_dir[512] = {0};
         char name_path[320] = {0};
         char hwmon_name[64] = {0};
         DIR *temp_dir = NULL;
@@ -4646,7 +4647,7 @@ static int get_x86_hwmon_temperature(void)
         }
 
         snprintf(hwmon_dir, sizeof(hwmon_dir), "/sys/class/hwmon/%s", hwmon_entry->d_name);
-        snprintf(name_path, sizeof(name_path), "%s/name", hwmon_dir);
+        path_join_suffix(name_path, sizeof(name_path), hwmon_dir, "/name");
         if (read_file_buf(name_path, hwmon_name, sizeof(hwmon_name)) > 0) {
             name_score = hwmon_name_score(hwmon_name);
         }
@@ -4683,13 +4684,14 @@ static int get_x86_hwmon_temperature(void)
 
             strncpy(temp_id, temp_entry->d_name, id_len);
             temp_id[id_len] = '\0';
-            snprintf(input_path, sizeof(input_path), "%s/%s", hwmon_dir, temp_entry->d_name);
+            path_join2(input_path, sizeof(input_path), hwmon_dir, temp_entry->d_name);
             temp = get_temperature_from_file(input_path);
             if (temp < 0) {
                 continue;
             }
 
-            snprintf(label_path, sizeof(label_path), "%s/%s_label", hwmon_dir, temp_id);
+            path_join2(label_path, sizeof(label_path), hwmon_dir, temp_id);
+            path_append(label_path, sizeof(label_path), "_label");
             if (read_file_buf(label_path, label, sizeof(label)) > 0) {
                 label_score = hwmon_label_score(label);
                 score += label_score;
@@ -6588,8 +6590,10 @@ struct json_object *fwx_api_get_hourly_top_apps(struct json_object *req_obj) {
         if (tm_info) {
             strftime(date_str, sizeof(date_str), "%Y-%m-%d", tm_info);
         } 
-        snprintf(stats_dir, sizeof(stats_dir), "%s/%s/stats/hourly_%s.json", 
-                 get_client_data_base_dir(), mac_buf, date_str);
+        path_join3(stats_dir, sizeof(stats_dir), get_client_data_base_dir(), mac_buf, "stats");
+        path_append(stats_dir, sizeof(stats_dir), "/hourly_");
+        path_append(stats_dir, sizeof(stats_dir), date_str);
+        path_append(stats_dir, sizeof(stats_dir), ".json");
  
         struct json_object *file_json = json_object_from_file(stats_dir);
         if (!file_json) {
@@ -6769,8 +6773,10 @@ struct json_object *fwx_api_get_daily_top_apps(struct json_object *req_obj) {
             strftime(date_str, sizeof(date_str), "%Y-%m-%d", tm_info);
         }
         
-        snprintf(stats_dir, sizeof(stats_dir), "%s/%s/stats/top_apps_%s.json", 
-                 get_client_data_base_dir(), mac_buf, date_str);
+        path_join3(stats_dir, sizeof(stats_dir), get_client_data_base_dir(), mac_buf, "stats");
+        path_append(stats_dir, sizeof(stats_dir), "/top_apps_");
+        path_append(stats_dir, sizeof(stats_dir), date_str);
+        path_append(stats_dir, sizeof(stats_dir), ".json");
         
         
         struct json_object *file_json = json_object_from_file(stats_dir);
@@ -7012,7 +7018,9 @@ struct json_object *fwx_api_get_global_traffic_stats(struct json_object *req_obj
         }
         
         char file_path[512] = {0};
-        snprintf(file_path, sizeof(file_path), "%s/global/stats/traffic_%s.json", get_history_data_root_dir(), date_str);
+        path_join_suffix(file_path, sizeof(file_path), get_history_data_root_dir(), "/global/stats/traffic_");
+        path_append(file_path, sizeof(file_path), date_str);
+        path_append(file_path, sizeof(file_path), ".json");
         
         
         struct json_object *file_json = json_object_from_file(file_path);
@@ -7135,8 +7143,9 @@ struct json_object *fwx_api_get_history_traffic_stats(struct json_object *req_ob
             struct json_object *file_json = NULL;
             struct json_object *hourly_traffic = NULL;
 
-            snprintf(file_path, sizeof(file_path), "%s/global/stats/traffic_%s.json",
-                     get_history_data_root_dir(), date_str);
+            path_join_suffix(file_path, sizeof(file_path), get_history_data_root_dir(), "/global/stats/traffic_");
+            path_append(file_path, sizeof(file_path), date_str);
+            path_append(file_path, sizeof(file_path), ".json");
             file_json = json_object_from_file(file_path);
             if (file_json) {
                 if (json_object_object_get_ex(file_json, "hourly_traffic", &hourly_traffic)) {
@@ -7917,10 +7926,10 @@ struct json_object *fwx_api_get_record_base(struct json_object *req_obj) {
 
     strncpy(terminal_root_dir, get_client_data_root_dir(), sizeof(terminal_root_dir) - 1);
     strncpy(history_root_dir, get_history_data_root_dir(), sizeof(history_root_dir) - 1);
-    snprintf(data_dir, sizeof(data_dir), "%s/client_data", terminal_root_dir);
-    snprintf(backup_dir, sizeof(backup_dir), "%s/client_backup", terminal_root_dir);
-    snprintf(global_dir, sizeof(global_dir), "%s/global", history_root_dir);
-    snprintf(visit_db_path, sizeof(visit_db_path), "%s/client.db", history_root_dir);
+    path_join_suffix(data_dir, sizeof(data_dir), terminal_root_dir, "/client_data");
+    path_join_suffix(backup_dir, sizeof(backup_dir), terminal_root_dir, "/client_backup");
+    path_join_suffix(global_dir, sizeof(global_dir), history_root_dir, "/global");
+    path_join_suffix(visit_db_path, sizeof(visit_db_path), history_root_dir, "/client.db");
 
     snprintf(cmd, sizeof(cmd), "du -sk %s 2>/dev/null | awk '{print $1}'", history_root_dir);
     if (exec_with_result_line(cmd, result, sizeof(result)) == 0 && strlen(result) > 0) {
@@ -8103,10 +8112,10 @@ struct json_object *fwx_api_set_record_base(struct json_object *req_obj) {
             char new_backup_dir[512] = {0};
             char cmd[4096] = {0};
 
-            snprintf(old_data_dir, sizeof(old_data_dir), "%s/client_data", old_base_path);
-            snprintf(new_data_dir, sizeof(new_data_dir), "%s/client_data", base_data_path);
-            snprintf(old_backup_dir, sizeof(old_backup_dir), "%s/client_backup", old_base_path);
-            snprintf(new_backup_dir, sizeof(new_backup_dir), "%s/client_backup", base_data_path);
+            path_join_suffix(old_data_dir, sizeof(old_data_dir), old_base_path, "/client_data");
+            path_join_suffix(new_data_dir, sizeof(new_data_dir), base_data_path, "/client_data");
+            path_join_suffix(old_backup_dir, sizeof(old_backup_dir), old_base_path, "/client_backup");
+            path_join_suffix(new_backup_dir, sizeof(new_backup_dir), base_data_path, "/client_backup");
 
             snprintf(cmd, sizeof(cmd),
                      "mkdir -p %s %s %s 2>/dev/null; "
@@ -8126,10 +8135,10 @@ struct json_object *fwx_api_set_record_base(struct json_object *req_obj) {
             char new_db_path[512] = {0};
             char cmd[4096] = {0};
 
-            snprintf(old_global_dir, sizeof(old_global_dir), "%s/global", old_history_path);
-            snprintf(new_global_dir, sizeof(new_global_dir), "%s/global", history_data_path);
-            snprintf(old_db_path, sizeof(old_db_path), "%s/client.db", old_history_path);
-            snprintf(new_db_path, sizeof(new_db_path), "%s/client.db", history_data_path);
+            path_join_suffix(old_global_dir, sizeof(old_global_dir), old_history_path, "/global");
+            path_join_suffix(new_global_dir, sizeof(new_global_dir), history_data_path, "/global");
+            path_join_suffix(old_db_path, sizeof(old_db_path), old_history_path, "/client.db");
+            path_join_suffix(new_db_path, sizeof(new_db_path), history_data_path, "/client.db");
 
             snprintf(cmd, sizeof(cmd),
                      "mkdir -p %s %s 2>/dev/null; "
@@ -8259,14 +8268,14 @@ struct json_object *fwx_api_record_action(struct json_object *req_obj) {
             strncpy(history_root_dir, get_history_data_root_dir(), sizeof(history_root_dir) - 1);
         }
 
-        snprintf(base_data_dir, sizeof(base_data_dir), "%s/client_data", terminal_root_dir);
-        snprintf(base_backup_dir, sizeof(base_backup_dir), "%s/client_backup", terminal_root_dir);
-        snprintf(base_global_dir, sizeof(base_global_dir), "%s/global", terminal_root_dir);
+        path_join_suffix(base_data_dir, sizeof(base_data_dir), terminal_root_dir, "/client_data");
+        path_join_suffix(base_backup_dir, sizeof(base_backup_dir), terminal_root_dir, "/client_backup");
+        path_join_suffix(base_global_dir, sizeof(base_global_dir), terminal_root_dir, "/global");
 
-        snprintf(history_data_dir, sizeof(history_data_dir), "%s/client_data", history_root_dir);
-        snprintf(history_backup_dir, sizeof(history_backup_dir), "%s/client_backup", history_root_dir);
-        snprintf(history_global_dir, sizeof(history_global_dir), "%s/global", history_root_dir);
-        snprintf(history_visit_db_path, sizeof(history_visit_db_path), "%s/client.db", history_root_dir);
+        path_join_suffix(history_data_dir, sizeof(history_data_dir), history_root_dir, "/client_data");
+        path_join_suffix(history_backup_dir, sizeof(history_backup_dir), history_root_dir, "/client_backup");
+        path_join_suffix(history_global_dir, sizeof(history_global_dir), history_root_dir, "/global");
+        path_join_suffix(history_visit_db_path, sizeof(history_visit_db_path), history_root_dir, "/client.db");
         snprintf(cmd, sizeof(cmd),
                  "rm -rf %s %s %s %s %s %s 2>/dev/null; "
                  "mkdir -p %s %s %s %s %s %s 2>/dev/null; true",

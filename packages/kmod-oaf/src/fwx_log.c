@@ -183,16 +183,17 @@ static struct ctl_table fwx_table[] = {
 };
 #define FWX_SYS_PROC_DIR "fwx"
 
+/* 6.4+ 走 register_sysctl()，根表不再使用；只在旧内核编译，避免 unused 告警 */
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0))
 static struct ctl_table fwx_root_table[] = {
 	{
 		.procname	= FWX_SYS_PROC_DIR,
 		.mode		= 0555,
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0))
 		.child		= fwx_table,
-#endif
 	},
 	{}
 };
+#endif
 static struct ctl_table_header *fwx_table_header;
 
 

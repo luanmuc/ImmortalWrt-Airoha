@@ -37,9 +37,8 @@ int mac_str_to_bin(const char *mac_str, u8 *mac_bin) {
   
     while (*p && i < 6) {  
         unsigned int byte;  
-        char hex[3] = {0};
 
-        if (sscanf(p, "%2hhx", &byte) != 1)  
+        if (sscanf(p, "%2x", &byte) != 1)  
             return false;  
   
         mac_bin[i++] = (u8)byte;  
@@ -110,7 +109,7 @@ void dump_str(char *name, unsigned char *p, int len)
 	strncpy(buf, p, len);
 	printk("[%s]\n", buf);
 }
-int isprint_char(unsigned char c)
+static int isprint_char(unsigned char c)
 {
     if (c >= 0x20 && c <= 0x7e)
         return 1;
@@ -299,8 +298,10 @@ static int k_vsscanf(const char *buf, const char *fmt, va_list args)
 			break;
 		case 'i':
 			base = 0;
+			fallthrough;
 		case 'd':
 			is_sign = 1;
+			fallthrough;
 		case 'u':
 			break;
 		case '%':

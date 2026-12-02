@@ -60,7 +60,7 @@ k_request_item_t k_request_api_list[]={
 	{"flush_record_whitelist", fwx_api_flush_record_whitelist},
 };
 
-int fwx_config_handle(char *config, unsigned int len)
+static int fwx_config_handle(char *config, unsigned int len)
 {
 	int i;
 	cJSON *config_obj = NULL;

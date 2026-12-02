@@ -219,7 +219,7 @@ app_filter_rule_t *fwx_find_app_filter_rule(int rule_id) {
     return NULL;
 }
 
-void fwx_update_appfilter_jiffies(void){
+static void fwx_update_appfilter_jiffies(void){
     g_appfilter_update_jiffies = jiffies;
 }
 

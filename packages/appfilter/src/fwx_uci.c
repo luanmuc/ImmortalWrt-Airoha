@@ -113,7 +113,7 @@ int fwx_uci_delete(struct uci_context *ctx, char *key)
 
 
 
-int fwx_uci_add_list(struct uci_context *ctx, char *key, char *value)
+int fwx_uci_add_list(struct uci_context *ctx, const char *key, const char *value)
 {
     struct uci_element *e;
     struct uci_ptr ptr;
@@ -240,7 +240,7 @@ int fwx_uci_del_list(struct uci_context *ctx, char *key, char *value)
 }
 
 
-int fwx_uci_set_value(struct uci_context *ctx, char *key, char *value)
+int fwx_uci_set_value(struct uci_context *ctx, const char *key, const char *value)
 {
     struct uci_element *e;
     struct uci_ptr ptr;
@@ -302,10 +302,13 @@ int fwx_uci_set_array_value(struct uci_context *ctx, char *key_fmt, int index, c
 int fwx_uci_commit(struct uci_context *ctx, const char * package) {
     struct uci_ptr ptr;
     int ret = UCI_OK;
+    char pkg_buf[256] = {0};
     if (!package){
         return -1;
     }
-    if (uci_lookup_ptr(ctx, &ptr, package, true) != UCI_OK) {
+    /* uci_lookup_ptr 会原地切断字符串，const 入参必须先落到可写缓冲 */
+    snprintf(pkg_buf, sizeof(pkg_buf), "%s", package);
+    if (uci_lookup_ptr(ctx, &ptr, pkg_buf, true) != UCI_OK) {
         return -1;
     }   
 
@@ -320,7 +323,7 @@ done:
     return UCI_OK;
 }
 
-int fwx_uci_get_list_num(struct uci_context * ctx, char *package, char *section){
+int fwx_uci_get_list_num(struct uci_context * ctx, const char *package, const char *section){
     int count = 0;
     struct uci_ptr p;
     struct uci_element *e; 

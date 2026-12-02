@@ -185,7 +185,7 @@ extern struct list_head client_list;
 extern struct list_head user_record_list;
 
 int get_timestamp(void);
-client_node_t *add_client_node(char *mac);
+client_node_t *add_client_node(const char *mac);
 void init_client_list(void);
 void add_debug_test_users(void);
 void dump_client_list(void);

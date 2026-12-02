@@ -28,6 +28,7 @@
 #include "k_json.h"
 #include "fwx_log.h"
 #include "fwx_client.h"
+#include "fwx_client_fs.h"
 extern char *ipv6_to_str(const struct in6_addr *addr, char *str);
 
 extern struct list_head af_client_list_table[MAX_AF_CLIENT_HASH_SIZE];
@@ -199,9 +200,7 @@ static const struct proc_ops af_client_fops = {
 static int af_visiting_seq_show(struct seq_file *s, void *v)
 {
     unsigned char mac_str[32] = {0};
-    unsigned char ip_str[32] = {0};
     static int index = 0;
-	int i;
     af_client_info_t *node = (af_client_info_t *)v;
     if (v == SEQ_START_TOKEN)
     {
@@ -403,7 +402,6 @@ static void *af_client_visit_get_next_client(struct seq_file *seq)
 
 static void *af_client_visit_seq_start(struct seq_file *s, loff_t *pos)
 {
-	struct af_client_visit_iter_state *st = s->private;
 	void *v = NULL;
 	
 	AF_CLIENT_LOCK_R();
@@ -437,7 +435,6 @@ static void *af_client_visit_seq_start(struct seq_file *s, loff_t *pos)
 
 static void *af_client_visit_seq_next(struct seq_file *s, void *v, loff_t *pos)
 {
-	struct af_client_visit_iter_state *st = s->private;
 	void *next;
 	
 	(*pos)++;
@@ -471,7 +468,6 @@ static void print_client_visit_header(struct seq_file *s)
 static int af_client_visit_seq_show(struct seq_file *s, void *v)
 {
 	unsigned char mac_str[32] = {0};
-	unsigned char ip_str[32] = {0};
 	app_visit_info_t *info = (app_visit_info_t *)v;
 	struct af_client_visit_iter_state *st = s->private;
 	
@@ -692,7 +688,6 @@ static void *single_client_visit_seq_next(struct seq_file *s, void *v, loff_t *p
 {
 	struct single_client_visit_iter_state *st = s->private;
 	struct hlist_head *head;
-	app_visit_info_t *info;
 	
 	(*pos)++;
 	

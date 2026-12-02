@@ -239,7 +239,13 @@ static int parse_ipaddr_list_token(const char *token, char *ip_out, size_t ip_ou
         return -1;
     }
 
-    snprintf(ip_out, ip_out_len, "%s", local);
+    {
+        size_t n = strlen(local);
+        if (n >= ip_out_len)
+            n = ip_out_len - 1;
+        memcpy(ip_out, local, n);
+        ip_out[n] = '\0';
+    }
     snprintf(mask_out, mask_out_len, "%s", mask_str);
     return 0;
 }

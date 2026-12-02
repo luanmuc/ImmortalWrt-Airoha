@@ -208,7 +208,7 @@ void af_client_list_reset_report_num(void)
 	AF_CLIENT_UNLOCK_W();
 }
 
-int get_mac_hash_code(unsigned char *mac)
+static int get_mac_hash_code(unsigned char *mac)
 {
 	if (!mac)
 		return 0;
@@ -411,7 +411,7 @@ app_visit_info_t *get_or_create_visit_info(af_client_info_t *node, unsigned int 
 	return info;
 }
 
-void flush_expired_visit_info(af_client_info_t *node)
+static void __maybe_unused flush_expired_visit_info(af_client_info_t *node)
 {
 	int i;
 	int count = 0;
@@ -492,7 +492,7 @@ static int compare_visit_info_count(const void *a, const void *b)
 
 
 
-int __af_visit_info_report(af_client_info_t *node)
+static int __af_visit_info_report(af_client_info_t *node)
 {
 	unsigned char mac_str[32] = {0};
 	unsigned char ip_str[32] = {0};
@@ -504,7 +504,6 @@ int __af_visit_info_report(af_client_info_t *node)
 	cJSON *visit_info_array = NULL;
 	cJSON *root_obj = NULL;
 	struct hlist_head *head;
-	struct hlist_node *tmp;
 	app_visit_info_t *info;
 	app_visit_info_t *info_array[MAX_RECORD_APP_NUM];
 	int report_count = 0;
@@ -592,7 +591,7 @@ static inline int get_packet_dir(struct net_device *in)
 
 
 
-void af_update_client_status(af_client_info_t *node)
+static void af_update_client_status(af_client_info_t *node)
 {
 	if (node->last_flow.down_bytes > 0){
 		node->period_flow.down_bytes += (node->flow.down_bytes - node->last_flow.down_bytes);
@@ -741,8 +740,6 @@ static u_int32_t af_client_hook2(unsigned int hook,
 								 int (*okfn)(struct sk_buff *))
 {
 #endif
-	struct ethhdr *ethhdr = NULL;
-	unsigned char smac[ETH_ALEN];
 	af_client_info_t *nfc = NULL;
 	int pkt_dir = 0;
 	struct iphdr *iph = NULL;

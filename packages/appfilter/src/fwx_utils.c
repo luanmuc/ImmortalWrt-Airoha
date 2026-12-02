@@ -7,7 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <fcntl.h>#include <ctype.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -199,7 +201,58 @@ int fwx_parse_time_str(const char *time_str, fwx_time_period_t *periods, int max
 }
 
 
-void update_fwx_proc_value(char *key, char *value){
+int path_append(char *dst, size_t dst_len, const char *s)
+{
+    size_t used, n, copy;
+    if (!dst || dst_len == 0 || !s)
+        return 0;
+    used = strlen(dst);
+    n = strlen(s);
+    if (used < dst_len - 1) {
+        copy = n;
+        if (copy > dst_len - used - 1)
+            copy = dst_len - used - 1;
+        memcpy(dst + used, s, copy);
+        dst[used + copy] = '\0';
+    }
+    if (used + n > INT_MAX)
+        return INT_MAX;
+    return (int)(used + n);
+}
+
+int path_join2(char *dst, size_t dst_len, const char *a, const char *b)
+{
+    int n;
+    if (!dst || dst_len == 0)
+        return 0;
+    dst[0] = '\0';
+    n = path_append(dst, dst_len, a);
+    n = path_append(dst, dst_len, "/");
+    return path_append(dst, dst_len, b);
+}
+
+int path_join3(char *dst, size_t dst_len, const char *a, const char *b, const char *c)
+{
+    if (!dst || dst_len == 0)
+        return 0;
+    dst[0] = '\0';
+    path_append(dst, dst_len, a);
+    path_append(dst, dst_len, "/");
+    path_append(dst, dst_len, b);
+    path_append(dst, dst_len, "/");
+    return path_append(dst, dst_len, c);
+}
+
+int path_join_suffix(char *dst, size_t dst_len, const char *base, const char *suffix)
+{
+    if (!dst || dst_len == 0)
+        return 0;
+    dst[0] = '\0';
+    path_append(dst, dst_len, base);
+    return path_append(dst, dst_len, suffix);
+}
+
+void update_fwx_proc_value(const char *key, const char *value){
     char file_path[128] = {0};
     char old_value[128] = {0};
     int fd;

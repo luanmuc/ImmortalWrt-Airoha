@@ -5,9 +5,11 @@
 */
 #ifndef AF_UTILS_H
 #define AF_UTILS_H
+#include <linux/in6.h>
 u_int32_t af_get_timestamp_sec(void);
 
 char *k_trim(char *s);
+char *ipv6_to_str(const struct in6_addr *addr, char *str);
 int mac_str_to_bin(const char *mac_str, u8 *mac_bin);
 
 int check_local_network_ip(unsigned int ip);

@@ -18,6 +18,7 @@
 #include <time.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <dirent.h>
 #include <errno.h>
 #include <limits.h>
@@ -262,7 +263,7 @@ const char *get_history_data_root_dir(void) {
 
 const char *get_client_data_base_dir(void) {
     if (!g_client_data_base_dir_initialized) {
-        snprintf(g_client_data_base_dir, sizeof(g_client_data_base_dir), "%s/client_data", get_client_data_root_dir());
+        path_join_suffix(g_client_data_base_dir, sizeof(g_client_data_base_dir), get_client_data_root_dir(), "/client_data");
         g_client_data_base_dir[sizeof(g_client_data_base_dir) - 1] = '\0';
         g_client_data_base_dir_initialized = 1;
     }
@@ -332,7 +333,7 @@ static void get_client_backup_dir(char *dir_path, size_t len) {
     if (!dir_path || len == 0)
         return;
 
-    snprintf(dir_path, len, "%s/client_backup", get_client_data_root_dir());
+    path_join_suffix(dir_path, len, get_client_data_root_dir(), "/client_backup");
 }
 
 static void build_client_backup_mac_dir(const char *mac, char *dir_path, size_t len) {
@@ -344,7 +345,7 @@ static void build_client_backup_mac_dir(const char *mac, char *dir_path, size_t 
 
     get_client_backup_dir(backup_dir, sizeof(backup_dir));
     mac_to_dirname(mac, mac_dirname, sizeof(mac_dirname));
-    snprintf(dir_path, len, "%s/%s", backup_dir, mac_dirname);
+    path_join2(dir_path, len, backup_dir, mac_dirname);
 }
 
 static void build_client_backup_base_info_dir(const char *mac, char *dir_path, size_t len) {
@@ -354,7 +355,7 @@ static void build_client_backup_base_info_dir(const char *mac, char *dir_path, s
         return;
 
     build_client_backup_mac_dir(mac, mac_dir, sizeof(mac_dir));
-    snprintf(dir_path, len, "%s/base_info", mac_dir);
+    path_join_suffix(dir_path, len, mac_dir, "/base_info");
 }
 
 static void build_client_backup_file_path(const char *mac, char *file_path, size_t len) {
@@ -364,7 +365,7 @@ static void build_client_backup_file_path(const char *mac, char *file_path, size
         return;
 
     build_client_backup_base_info_dir(mac, base_info_dir, sizeof(base_info_dir));
-    snprintf(file_path, len, "%s/client.json", base_info_dir);
+    path_join_suffix(file_path, len, base_info_dir, "/client.json");
 }
 
 static struct json_object *serialize_online_session_stat(const online_session_stat_t *session) {
@@ -802,9 +803,9 @@ void load_client_backup_from_files(void) {
         if (entry->d_name[0] == '.')
             continue;
 
-        snprintf(mac_dir, sizeof(mac_dir), "%s/%s", dir_path, entry->d_name);
+        path_join2(mac_dir, sizeof(mac_dir), dir_path, entry->d_name);
         if (stat(mac_dir, &st) == 0 && S_ISDIR(st.st_mode)) {
-            snprintf(base_info_file, sizeof(base_info_file), "%s/base_info/client.json", mac_dir);
+            path_join_suffix(base_info_file, sizeof(base_info_file), mac_dir, "/base_info/client.json");
             if (stat(base_info_file, &st) == 0 && S_ISREG(st.st_mode)) {
                 load_client_backup_from_file(base_info_file);
             }
@@ -815,7 +816,7 @@ void load_client_backup_from_files(void) {
         if (name_len < 6 || strcmp(entry->d_name + name_len - 5, ".json") != 0)
             continue;
 
-        snprintf(file_path, sizeof(file_path), "%s/%s", dir_path, entry->d_name);
+        path_join2(file_path, sizeof(file_path), dir_path, entry->d_name);
         load_client_backup_from_file(file_path);
     }
 
@@ -846,7 +847,7 @@ static void build_client_visit_db_path(char *db_path, size_t len) {
     if (!db_path || len == 0)
         return;
 
-    snprintf(db_path, len, "%s/client.db", get_history_data_root_dir());
+    path_join_suffix(db_path, len, get_history_data_root_dir(), "/client.db");
 }
 
 static int open_client_visit_db(sqlite3 **db) {
@@ -1345,14 +1346,14 @@ static int find_oldest_date_in_dir(const char *dir_path, char *oldest_date, size
                 continue;
             
             char client_dir[512] = {0};
-            snprintf(client_dir, sizeof(client_dir), "%s/%s", dir_path, client_entry->d_name);
+            path_join2(client_dir, sizeof(client_dir), dir_path, client_entry->d_name);
             
             struct stat st;
             if (stat(client_dir, &st) != 0 || !S_ISDIR(st.st_mode))
                 continue;
             
             char stats_dir[512] = {0};
-            snprintf(stats_dir, sizeof(stats_dir), "%s/stats", client_dir);
+            path_join_suffix(stats_dir, sizeof(stats_dir), client_dir, "/stats");
             
             DIR *stats_d = opendir(stats_dir);
             if (stats_d) {
@@ -1373,7 +1374,7 @@ static int find_oldest_date_in_dir(const char *dir_path, char *oldest_date, size
             }
             
             char visits_dir[512] = {0};
-            snprintf(visits_dir, sizeof(visits_dir), "%s/visits", client_dir);
+            path_join_suffix(visits_dir, sizeof(visits_dir), client_dir, "/visits");
             
             DIR *visits_d = opendir(visits_dir);
             if (visits_d) {
@@ -1401,7 +1402,7 @@ static int find_oldest_date_in_dir(const char *dir_path, char *oldest_date, size
     }
     
     char global_stats_dir[512] = {0};
-    snprintf(global_stats_dir, sizeof(global_stats_dir), "%s/global/stats", get_history_data_root_dir());
+    path_join_suffix(global_stats_dir, sizeof(global_stats_dir), get_history_data_root_dir(), "/global/stats");
     
     DIR *global_stats_d = opendir(global_stats_dir);
     if (global_stats_d) {
@@ -1453,14 +1454,14 @@ static void delete_date_files(const char *date_str) {
             continue;
         
         char client_dir[512] = {0};
-        snprintf(client_dir, sizeof(client_dir), "%s/%s", get_client_data_base_dir(), client_entry->d_name);
+        path_join2(client_dir, sizeof(client_dir), get_client_data_base_dir(), client_entry->d_name);
         
         struct stat st;
         if (stat(client_dir, &st) != 0 || !S_ISDIR(st.st_mode))
             continue;
         
         char stats_dir[512] = {0};
-        snprintf(stats_dir, sizeof(stats_dir), "%s/stats", client_dir);
+        path_join_suffix(stats_dir, sizeof(stats_dir), client_dir, "/stats");
         
         DIR *stats_d = opendir(stats_dir);
         if (!stats_d)
@@ -1475,7 +1476,7 @@ static void delete_date_files(const char *date_str) {
             if (extract_date_from_filename(file_entry->d_name, file_date, sizeof(file_date)) == 0) {
                 if (strcmp(file_date, date_str) == 0) {
                     char file_path[512] = {0};
-                    snprintf(file_path, sizeof(file_path), "%s/%s", stats_dir, file_entry->d_name);
+                    path_join2(file_path, sizeof(file_path), stats_dir, file_entry->d_name);
                     unlink(file_path);
                 }
             }
@@ -1483,7 +1484,7 @@ static void delete_date_files(const char *date_str) {
         closedir(stats_d);
         
         char visits_dir[512] = {0};
-        snprintf(visits_dir, sizeof(visits_dir), "%s/visits", client_dir);
+        path_join_suffix(visits_dir, sizeof(visits_dir), client_dir, "/visits");
         
         DIR *visits_d = opendir(visits_dir);
         if (!visits_d)
@@ -1499,7 +1500,7 @@ static void delete_date_files(const char *date_str) {
             
             if (strcmp(file_date, date_str) == 0) {
                 char file_path[512] = {0};
-                snprintf(file_path, sizeof(file_path), "%s/%s", visits_dir, file_entry->d_name);
+                path_join2(file_path, sizeof(file_path), visits_dir, file_entry->d_name);
                 unlink(file_path);
             }
         }
@@ -1539,14 +1540,14 @@ static void cleanup_expired_files_by_days(void) {
             continue;
         
         char client_dir[512] = {0};
-        snprintf(client_dir, sizeof(client_dir), "%s/%s", get_client_data_base_dir(), client_entry->d_name);
+        path_join2(client_dir, sizeof(client_dir), get_client_data_base_dir(), client_entry->d_name);
         
         struct stat st;
         if (stat(client_dir, &st) != 0 || !S_ISDIR(st.st_mode))
             continue;
         
         char stats_dir[512] = {0};
-        snprintf(stats_dir, sizeof(stats_dir), "%s/stats", client_dir);
+        path_join_suffix(stats_dir, sizeof(stats_dir), client_dir, "/stats");
         
         DIR *stats_d = opendir(stats_dir);
         if (stats_d) {
@@ -1560,7 +1561,7 @@ static void cleanup_expired_files_by_days(void) {
                     u_int32_t file_date = parse_date_string(date_str);
                     if (file_date > 0 && file_date < expire_timestamp) {
                         char file_path[512] = {0};
-                        snprintf(file_path, sizeof(file_path), "%s/%s", stats_dir, file_entry->d_name);
+                        path_join2(file_path, sizeof(file_path), stats_dir, file_entry->d_name);
                         if (unlink(file_path) == 0) {
                             deleted_count++;
                         }
@@ -1571,7 +1572,7 @@ static void cleanup_expired_files_by_days(void) {
         }
         
         char visits_dir[512] = {0};
-        snprintf(visits_dir, sizeof(visits_dir), "%s/visits", client_dir);
+        path_join_suffix(visits_dir, sizeof(visits_dir), client_dir, "/visits");
         
         DIR *visits_d = opendir(visits_dir);
         if (visits_d) {
@@ -1587,7 +1588,7 @@ static void cleanup_expired_files_by_days(void) {
                 u_int32_t file_date_ts = parse_date_string(file_date);
                 if (file_date_ts > 0 && file_date_ts < expire_timestamp) {
                     char file_path[512] = {0};
-                    snprintf(file_path, sizeof(file_path), "%s/%s", visits_dir, file_entry->d_name);
+                    path_join2(file_path, sizeof(file_path), visits_dir, file_entry->d_name);
                     if (unlink(file_path) == 0) {
                         deleted_count++;
                     }
@@ -1600,7 +1601,7 @@ static void cleanup_expired_files_by_days(void) {
     closedir(base_dir);
     
     char global_stats_dir[512] = {0};
-    snprintf(global_stats_dir, sizeof(global_stats_dir), "%s/global/stats", get_history_data_root_dir());
+    path_join_suffix(global_stats_dir, sizeof(global_stats_dir), get_history_data_root_dir(), "/global/stats");
     
     DIR *global_stats_d = opendir(global_stats_dir);
     if (global_stats_d) {
@@ -1614,7 +1615,7 @@ static void cleanup_expired_files_by_days(void) {
                 u_int32_t file_date = parse_date_string(date_str);
                 if (file_date > 0 && file_date < expire_timestamp) {
                     char file_path[512] = {0};
-                    snprintf(file_path, sizeof(file_path), "%s/%s", global_stats_dir, file_entry->d_name);
+                    path_join2(file_path, sizeof(file_path), global_stats_dir, file_entry->d_name);
                     if (unlink(file_path) == 0) {
                         deleted_count++;
                     }
@@ -1767,7 +1768,7 @@ void init_client_list(void)
     printf("init client list ok...\n");
 }
 
-client_node_t *add_client_node(char *mac)
+client_node_t *add_client_node(const char *mac)
 {
 	int j;
     client_node_t *node = NULL;
@@ -2201,7 +2202,10 @@ static void update_client_wireless_status_by_ifname(const char *ifname, const ch
         return;
     }
 
-    snprintf(cmd, sizeof(cmd), "ubus call iwinfo assoclist '{\"device\":\"%s\"}' 2>/dev/null", ifname);
+    if (strlen(ifname) >= 64) {
+        return;
+    }
+    snprintf(cmd, sizeof(cmd), "ubus call iwinfo assoclist '{\"device\":\"%.64s\"}' 2>/dev/null", ifname);
     assoc_obj = get_command_json(cmd);
     if (!assoc_obj) {
         return;
@@ -2243,7 +2247,10 @@ static void update_client_wireless_status_by_ifname(const char *ifname, const ch
         node = find_client_node_nocase(mac);
         if (!node) {
             char mac_buf[MAX_MAC_LEN] = {0};
-            snprintf(mac_buf, sizeof(mac_buf), "%s", mac);
+            if (strlen(mac) >= sizeof(mac_buf)) {
+                continue;
+            }
+            memcpy(mac_buf, mac, strlen(mac) + 1);
             node = add_client_node(mac_buf);
             if (!node) {
                 continue;
@@ -2267,9 +2274,19 @@ static void update_client_wireless_status_by_ifname(const char *ifname, const ch
         }
 
         if (band && band[0] != '\0') {
-            snprintf(node->band, sizeof(node->band), "%s", band);
+            size_t n = strlen(band);
+            if (n >= sizeof(node->band))
+                n = sizeof(node->band) - 1;
+            memcpy(node->band, band, n);
+            node->band[n] = '\0';
         }
-        snprintf(node->wifi_ifname, sizeof(node->wifi_ifname), "%s", ifname);
+        {
+            size_t n = strlen(ifname);
+            if (n >= sizeof(node->wifi_ifname))
+                n = sizeof(node->wifi_ifname) - 1;
+            memcpy(node->wifi_ifname, ifname, n);
+            node->wifi_ifname[n] = '\0';
+        }
         node->is_wireless = 1;
         node->wireless_online = 1;
     }
@@ -3123,7 +3140,7 @@ void save_daily_stats_to_file(client_node_t *client, u_int32_t date) {
     char stats_dir[512] = {0};
     char mac_dirname[64] = {0};
     mac_to_dirname(client->mac, mac_dirname, sizeof(mac_dirname));
-    snprintf(stats_dir, sizeof(stats_dir), "%s/%s/stats", get_client_data_base_dir(), mac_dirname);
+    path_join3(stats_dir, sizeof(stats_dir), get_client_data_base_dir(), mac_dirname, "stats");
     
     if (ensure_dir_exists(stats_dir) != 0) {
         char date_str[32] = {0};
@@ -3138,7 +3155,9 @@ void save_daily_stats_to_file(client_node_t *client, u_int32_t date) {
     get_date_string(date, date_str, sizeof(date_str));
     
     char file_path[512] = {0};
-    snprintf(file_path, sizeof(file_path), "%s/hourly_%s.json", stats_dir, date_str);
+    path_join_suffix(file_path, sizeof(file_path), stats_dir, "/hourly_");
+    path_append(file_path, sizeof(file_path), date_str);
+    path_append(file_path, sizeof(file_path), ".json");
     
     
     struct json_object *json_obj = json_object_new_object();
@@ -3247,7 +3266,7 @@ void save_online_offline_records_to_file(client_node_t *client, u_int32_t date) 
     char stats_dir[512] = {0};
     char mac_dirname[64] = {0};
     mac_to_dirname(client->mac, mac_dirname, sizeof(mac_dirname));
-    snprintf(stats_dir, sizeof(stats_dir), "%s/%s/stats", get_client_data_base_dir(), mac_dirname);
+    path_join3(stats_dir, sizeof(stats_dir), get_client_data_base_dir(), mac_dirname, "stats");
     
     if (ensure_dir_exists(stats_dir) != 0) {
         char date_str[32] = {0};
@@ -3262,7 +3281,9 @@ void save_online_offline_records_to_file(client_node_t *client, u_int32_t date) 
     get_date_string(date, date_str, sizeof(date_str));
     
     char file_path[512] = {0};
-    snprintf(file_path, sizeof(file_path), "%s/online_offline_%s.json", stats_dir, date_str);
+    path_join_suffix(file_path, sizeof(file_path), stats_dir, "/online_offline_");
+    path_append(file_path, sizeof(file_path), date_str);
+    path_append(file_path, sizeof(file_path), ".json");
     
     
     struct json_object *json_obj = json_object_new_object();
@@ -3364,7 +3385,7 @@ void save_global_traffic_stats_to_file(u_int32_t date) {
     
     
     char global_stats_dir[512] = {0};
-    snprintf(global_stats_dir, sizeof(global_stats_dir), "%s/global/stats", get_history_data_root_dir());
+    path_join_suffix(global_stats_dir, sizeof(global_stats_dir), get_history_data_root_dir(), "/global/stats");
     
     if (ensure_dir_exists(global_stats_dir) != 0) {
         LOG_ERROR("Failed to create global stats directory %s for traffic stats (date: %s)\n", 
@@ -3374,7 +3395,9 @@ void save_global_traffic_stats_to_file(u_int32_t date) {
     
     
     char file_path[512] = {0};
-    snprintf(file_path, sizeof(file_path), "%s/traffic_%s.json", global_stats_dir, date_str);
+    path_join_suffix(file_path, sizeof(file_path), global_stats_dir, "/traffic_");
+    path_append(file_path, sizeof(file_path), date_str);
+    path_append(file_path, sizeof(file_path), ".json");
     
     
     struct json_object *json_obj = json_object_new_object();
@@ -3719,7 +3742,7 @@ void save_daily_top_apps_stats_to_file(client_node_t *client, u_int32_t date) {
     char stats_dir[512] = {0};
     char mac_dirname[64] = {0};
     mac_to_dirname(client->mac, mac_dirname, sizeof(mac_dirname));
-    snprintf(stats_dir, sizeof(stats_dir), "%s/%s/stats", get_client_data_base_dir(), mac_dirname);
+    path_join3(stats_dir, sizeof(stats_dir), get_client_data_base_dir(), mac_dirname, "stats");
     
     if (ensure_dir_exists(stats_dir) != 0) {
         char date_str[32] = {0};
@@ -3734,7 +3757,9 @@ void save_daily_top_apps_stats_to_file(client_node_t *client, u_int32_t date) {
     get_date_string(date, date_str, sizeof(date_str));
     
     char file_path[512] = {0};
-    snprintf(file_path, sizeof(file_path), "%s/top_apps_%s.json", stats_dir, date_str);
+    path_join_suffix(file_path, sizeof(file_path), stats_dir, "/top_apps_");
+    path_append(file_path, sizeof(file_path), date_str);
+    path_append(file_path, sizeof(file_path), ".json");
     
     
     struct json_object *json_obj = json_object_new_object();
@@ -3795,10 +3820,21 @@ static void mac_to_dirname(const char *mac, char *dirname, size_t len) {
 
 
 static int ensure_dir_exists(const char *path) {
-    char cmd[512] = {0};
-    snprintf(cmd, sizeof(cmd), "mkdir -p %s", path);
-    system(cmd);
-    
+    pid_t pid;
+    int status = 0;
+
+    if (!path || path[0] == '\0')
+        return -1;
+    /* 原实现 system("mkdir -p %s")：path 里带 ';'、'`'、'$()' 会以 root 执行命令，
+     * 且 512 字节 cmd 对长路径会截断。改为直接 exec mkdir，参数不经过 shell。 */
+    pid = fork();
+    if (pid == 0) {
+        execlp("mkdir", "mkdir", "-p", path, (char *)NULL);
+        _exit(127);
+    }
+    if (pid < 0)
+        return -1;
+    waitpid(pid, &status, 0);
     return 0;
 }
 
@@ -4036,7 +4072,7 @@ static void cleanup_old_record_files(void) {
             continue;  
         
         char client_dir[512] = {0};
-        snprintf(client_dir, sizeof(client_dir), "%s/%s", get_client_data_base_dir(), client_entry->d_name);
+        path_join2(client_dir, sizeof(client_dir), get_client_data_base_dir(), client_entry->d_name);
         
         struct stat st;
         if (stat(client_dir, &st) != 0 || !S_ISDIR(st.st_mode))
@@ -4044,7 +4080,7 @@ static void cleanup_old_record_files(void) {
         
         
         char visits_dir[512] = {0};
-        snprintf(visits_dir, sizeof(visits_dir), "%s/visits", client_dir);
+        path_join_suffix(visits_dir, sizeof(visits_dir), client_dir, "/visits");
         
         DIR *visits_dp = opendir(visits_dir);
         if (visits_dp) {
@@ -4058,7 +4094,7 @@ static void cleanup_old_record_files(void) {
                     u_int32_t file_date = parse_date_string(date_str);
                     if (file_date > 0 && file_date < expire_timestamp) {
                         char file_path[512] = {0};
-                        snprintf(file_path, sizeof(file_path), "%s/%s", visits_dir, file_entry->d_name);
+                        path_join2(file_path, sizeof(file_path), visits_dir, file_entry->d_name);
                         if (unlink(file_path) == 0) {
                             deleted_count++;
                             LOG_WARN("Deleted expired visit file: %s (date: %s)\n", file_path, date_str);
@@ -4073,7 +4109,7 @@ static void cleanup_old_record_files(void) {
         
         
         char stats_dir[512] = {0};
-        snprintf(stats_dir, sizeof(stats_dir), "%s/stats", client_dir);
+        path_join_suffix(stats_dir, sizeof(stats_dir), client_dir, "/stats");
         
         DIR *stats_dp = opendir(stats_dir);
         if (stats_dp) {
@@ -4087,7 +4123,7 @@ static void cleanup_old_record_files(void) {
                     u_int32_t file_date = parse_date_string(date_str);
                     if (file_date > 0 && file_date < expire_timestamp) {
                         char file_path[512] = {0};
-                        snprintf(file_path, sizeof(file_path), "%s/%s", stats_dir, file_entry->d_name);
+                        path_join2(file_path, sizeof(file_path), stats_dir, file_entry->d_name);
                         if (unlink(file_path) == 0) {
                             deleted_count++;
                             LOG_WARN("Deleted expired stats file: %s (date: %s)\n", file_path, date_str);
@@ -4105,7 +4141,7 @@ static void cleanup_old_record_files(void) {
     
     
     char global_stats_dir[512] = {0};
-    snprintf(global_stats_dir, sizeof(global_stats_dir), "%s/global/stats", get_history_data_root_dir());
+    path_join_suffix(global_stats_dir, sizeof(global_stats_dir), get_history_data_root_dir(), "/global/stats");
     
     DIR *global_stats_dp = opendir(global_stats_dir);
     if (global_stats_dp) {
@@ -4119,7 +4155,7 @@ static void cleanup_old_record_files(void) {
                 u_int32_t file_date = parse_date_string(date_str);
                 if (file_date > 0 && file_date < expire_timestamp) {
                     char file_path[512] = {0};
-                    snprintf(file_path, sizeof(file_path), "%s/%s", global_stats_dir, file_entry->d_name);
+                    path_join2(file_path, sizeof(file_path), global_stats_dir, file_entry->d_name);
                     if (unlink(file_path) == 0) {
                         deleted_count++;
                         LOG_WARN("Deleted expired global traffic stats file: %s (date: %s)\n", file_path, date_str);
@@ -4228,7 +4264,7 @@ void delete_client_record_files(const char *mac, const char *start_date, const c
                 continue;
             
             char client_dir[512] = {0};
-            snprintf(client_dir, sizeof(client_dir), "%s/%s", get_client_data_base_dir(), client_entry->d_name);
+            path_join2(client_dir, sizeof(client_dir), get_client_data_base_dir(), client_entry->d_name);
             
             struct stat st;
             if (stat(client_dir, &st) != 0 || !S_ISDIR(st.st_mode))
@@ -4237,7 +4273,7 @@ void delete_client_record_files(const char *mac, const char *start_date, const c
             
             if (delete_visits) {
                 char visits_dir[512] = {0};
-                snprintf(visits_dir, sizeof(visits_dir), "%s/visits", client_dir);
+                path_join_suffix(visits_dir, sizeof(visits_dir), client_dir, "/visits");
                 
                 DIR *visits_dp = opendir(visits_dir);
                 if (visits_dp) {
@@ -4251,7 +4287,7 @@ void delete_client_record_files(const char *mac, const char *start_date, const c
                             u_int32_t file_date = parse_date_string(date_str);
                             if (file_date > 0 && file_date >= start_timestamp && file_date <= end_timestamp) {
                                 char file_path[512] = {0};
-                                snprintf(file_path, sizeof(file_path), "%s/%s", visits_dir, file_entry->d_name);
+                                path_join2(file_path, sizeof(file_path), visits_dir, file_entry->d_name);
                                 if (unlink(file_path) == 0) {
                                     deleted_count++;
                                     LOG_DEBUG("Deleted visit file: %s (date: %s)\n", file_path, date_str);
@@ -4268,7 +4304,7 @@ void delete_client_record_files(const char *mac, const char *start_date, const c
             
             if (delete_stats) {
                 char stats_dir[512] = {0};
-                snprintf(stats_dir, sizeof(stats_dir), "%s/stats", client_dir);
+                path_join_suffix(stats_dir, sizeof(stats_dir), client_dir, "/stats");
                 
                 DIR *stats_dp = opendir(stats_dir);
                 if (stats_dp) {
@@ -4282,7 +4318,7 @@ void delete_client_record_files(const char *mac, const char *start_date, const c
                             u_int32_t file_date = parse_date_string(date_str);
                             if (file_date > 0 && file_date >= start_timestamp && file_date <= end_timestamp) {
                                 char file_path[768] = {0};  
-                                int path_len = snprintf(file_path, sizeof(file_path), "%s/%s", stats_dir, file_entry->d_name);
+                                int path_len = path_join2(file_path, sizeof(file_path), stats_dir, file_entry->d_name);
                                 if (path_len >= 0 && path_len < sizeof(file_path)) {
                                     if (unlink(file_path) == 0) {
                                         deleted_count++;
@@ -4306,7 +4342,7 @@ void delete_client_record_files(const char *mac, const char *start_date, const c
 
     if (delete_stats && !specific_mac) {
         char global_stats_dir[512] = {0};
-        snprintf(global_stats_dir, sizeof(global_stats_dir), "%s/global/stats", get_history_data_root_dir());
+        path_join_suffix(global_stats_dir, sizeof(global_stats_dir), get_history_data_root_dir(), "/global/stats");
         DIR *global_dp = opendir(global_stats_dir);
         if (global_dp) {
             struct dirent *file_entry;
@@ -4318,7 +4354,7 @@ void delete_client_record_files(const char *mac, const char *start_date, const c
                     u_int32_t file_date = parse_date_string(date_str);
                     if (file_date > 0 && file_date >= start_timestamp && file_date <= end_timestamp) {
                         char file_path[768] = {0};
-                        int path_len = snprintf(file_path, sizeof(file_path), "%s/%s", global_stats_dir, file_entry->d_name);
+                        int path_len = path_join2(file_path, sizeof(file_path), global_stats_dir, file_entry->d_name);
                         if (path_len >= 0 && path_len < sizeof(file_path)) {
                             if (unlink(file_path) == 0) {
                                 deleted_count++;

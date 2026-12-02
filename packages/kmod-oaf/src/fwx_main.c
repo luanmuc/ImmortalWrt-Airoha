@@ -730,7 +730,7 @@ static af_feature_node_t *af_match_non_url_feature(flow_info_t *flow, af_ac_matc
 }
 
 
-int __add_app_feature(char *feature, int appid, char *name, int proto, int src_port,
+static int __add_app_feature(char *feature, int appid, char *name, int proto, int src_port,
 					  port_info_t dport_info, char *host_url, char *request_url, char *dict, char *search_str, int ignore)
 {
 	af_feature_node_t *node = NULL;
@@ -801,7 +801,7 @@ int __add_app_feature(char *feature, int appid, char *name, int proto, int src_p
 	}
 	return 0;
 }
-int validate_range_value(char *range_str)
+static int validate_range_value(char *range_str)
 {
 	if (!range_str)
 		return 0;
@@ -822,7 +822,7 @@ int validate_range_value(char *range_str)
 	return 1;
 }
 
-int parse_range_value(char *range_str, range_value_t *range)
+static int parse_range_value(char *range_str, range_value_t *range)
 {
 	char pure_range[128] = {0};
 	if (!validate_range_value(range_str))
@@ -859,7 +859,7 @@ int parse_range_value(char *range_str, range_value_t *range)
 	return 0;
 }
 
-int parse_port_info(char *port_str, port_info_t *info)
+static int parse_port_info(char *port_str, port_info_t *info)
 {
 	char *p = port_str;
 	char *begin = port_str;
@@ -928,7 +928,7 @@ int af_match_port(port_info_t *info, int port)
 		return 0;
 }
 
-int add_app_feature(int appid, char *name, char *feature)
+static int add_app_feature(int appid, char *name, char *feature)
 {
 	char proto_str[16] = {0};
 	char src_port_str[16] = {0};
@@ -939,7 +939,6 @@ int add_app_feature(int appid, char *name, char *feature)
 	char dict[128] = {0};
 	int proto = IPPROTO_TCP;
 	int param_num = 0;
-	int dst_port = 0;
 	int src_port = 0;
 	char tmp_buf[128] = {0};
 	int ignore = 0;
@@ -1088,7 +1087,7 @@ static int af_parse_feature_app_header(char *feature_str, int *app_id,
 	return 0;
 }
 
-void af_init_feature(char *feature_str)
+static void af_init_feature(char *feature_str)
 {
 	int app_id = 0;
 	char app_name[128] = {0};
@@ -1134,7 +1133,7 @@ void af_init_feature(char *feature_str)
 		if (*p == ',')
 		{
 			if (p - begin > MAX_FEATURE_STR_LEN){
-				printk("error, feature len error %d\n", p - len);
+				printk("error, feature len error %d\n", (int)(p - begin));
 				break;
 			}
 			memcpy((char *)feature, begin, p - begin);
@@ -1147,7 +1146,7 @@ void af_init_feature(char *feature_str)
 	{
 		
 		if (p - begin > MAX_FEATURE_STR_LEN){
-			printk("error, feature len error %d\n", p - len);
+			printk("error, feature len error %d\n", (int)(p - begin));
 		}
 		else{
 			memcpy((char *)feature, begin, p - begin);
@@ -1162,7 +1161,7 @@ out:
 		kfree(feature_buf);
 }
 
-void load_feature_buf_from_file(char **config_buf)
+static void __maybe_unused load_feature_buf_from_file(char **config_buf)
 {
 	struct inode *inode = NULL;
 	struct file *fp = NULL;
@@ -1226,7 +1225,7 @@ static void af_clean_feature_list(void)
 	feature_list_write_unlock();
 }
 
-void af_add_feature_msg_handle(char *data, int len)
+static void af_add_feature_msg_handle(char *data, int len)
 {
 	char feature[MAX_FEATURE_LINE_LEN] = {0};
 	if (len <= 0 || len >= MAX_FEATURE_LINE_LEN){
@@ -1238,7 +1237,7 @@ void af_add_feature_msg_handle(char *data, int len)
 	af_init_feature(feature);
 }
 
-void af_feature_load_done_msg_handle(void)
+static void af_feature_load_done_msg_handle(void)
 {
 	if (g_url_ac_dirty) {
 		af_rebuild_url_ac();
@@ -1267,13 +1266,12 @@ static unsigned char *read_skb(struct sk_buff *skb, int from, int len)
 	return msg_buf;
 }
 
-int parse_flow_proto(struct sk_buff *skb, flow_info_t *flow)
+static int parse_flow_proto(struct sk_buff *skb, flow_info_t *flow)
 {
 	unsigned char *ipp;
 	int ipp_len;
 	struct tcphdr *tcph = NULL;
 	struct udphdr *udph = NULL;
-	struct nf_conn *ct = NULL;
 	struct iphdr *iph = NULL;
 	struct ipv6hdr *ip6h = NULL;
 	if (!skb)
@@ -1324,7 +1322,7 @@ int parse_flow_proto(struct sk_buff *skb, flow_info_t *flow)
 	return -1;
 }
 
-int check_domain(char *h, int len)
+static int check_domain(char *h, int len)
 {
 	int i;
 	for (i = 0; i < len; i++)
@@ -1340,7 +1338,7 @@ int check_domain(char *h, int len)
 	return 1;
 }
 
-int dpi_https_proto(flow_info_t *flow)
+static int dpi_https_proto(flow_info_t *flow)
 {
 	int i;
 	short url_len = 0;
@@ -1401,7 +1399,7 @@ int dpi_https_proto(flow_info_t *flow)
 	return -1;
 }
 
-void dpi_http_proto(flow_info_t *flow)
+static void dpi_http_proto(flow_info_t *flow)
 {
 	int i = 0;
 	int start = 0;
@@ -1540,7 +1538,7 @@ static void dump_flow_info(flow_info_t *flow)
 }
 
 
-char *k_memstr(char *data, char *str, int size)
+static char *k_memstr(char *data, char *str, int size)
 {
 	char *p;
 	char len = strlen(str);
@@ -1552,7 +1550,7 @@ char *k_memstr(char *data, char *str, int size)
 	return NULL;
 }
 
-int af_match_by_pos(flow_info_t *flow, af_feature_node_t *node)
+static int af_match_by_pos(flow_info_t *flow, af_feature_node_t *node)
 {
 	int i;
 	unsigned int pos = 0;
@@ -1599,7 +1597,7 @@ int af_match_by_pos(flow_info_t *flow, af_feature_node_t *node)
 	return AF_FALSE;
 }
 
-int af_match_by_url(flow_info_t *flow, af_feature_node_t *node)
+static int af_match_by_url(flow_info_t *flow, af_feature_node_t *node)
 {
 	char reg_url_buf[MAX_URL_MATCH_LEN] = {0};
 	int i = 0;
@@ -1686,7 +1684,7 @@ int af_match_one(flow_info_t *flow, af_feature_node_t *node)
 }
 
 
-int is_quic_flow(flow_info_t *flow)
+static int is_quic_flow(flow_info_t *flow)
 {
 	unsigned char *data;
 	unsigned char first_byte;
@@ -1724,7 +1722,7 @@ int is_quic_flow(flow_info_t *flow)
 }
 
 
-int fwx_match_feature(flow_info_t *flow)
+static int fwx_match_feature(flow_info_t *flow)
 {
 	af_feature_node_t *node = NULL;
 	af_ac_match_stat_t stat;
@@ -1839,7 +1837,7 @@ static int af_parse_dns_query_name(unsigned char *dns_payload, int dns_len, int 
 	return 0;
 }
 
-int dpi_dns_proto(flow_info_t *flow)
+static int dpi_dns_proto(flow_info_t *flow)
 {
 	unsigned char *dns_payload;
 	int flags;
@@ -1917,7 +1915,7 @@ int dpi_dns_proto(flow_info_t *flow)
 }
 
 
-int match_app_filter_rule(int appid, af_client_info_t *client)
+static int match_app_filter_rule(int appid, af_client_info_t *client)
 {
 
 	if (!g_appfilter_enable) {
@@ -1937,7 +1935,7 @@ int match_app_filter_rule(int appid, af_client_info_t *client)
 	return AF_FALSE;
 }
 
-int match_mac_filter_rule(af_client_info_t *client)
+static int match_mac_filter_rule(af_client_info_t *client)
 {
 
 	if (!g_mac_filter_enable) {
@@ -1994,7 +1992,7 @@ int af_update_client_app_info(af_client_info_t *node, int app_id, int drop, int 
 }
 
 int af_send_msg_to_user(char *pbuf, uint16_t len);
-int af_match_bcast_packet(flow_info_t *f)
+static int __maybe_unused af_match_bcast_packet(flow_info_t *f)
 {
 	if (!f)
 		return 0;
@@ -2003,7 +2001,7 @@ int af_match_bcast_packet(flow_info_t *f)
 	return 0;
 }
 
-int af_match_local_packet(flow_info_t *f)
+static int af_match_local_packet(flow_info_t *f)
 {
 	if (!f)
 		return 0;
@@ -2014,7 +2012,7 @@ int af_match_local_packet(flow_info_t *f)
 	return 0;
 }
 
-int update_url_visiting_info(af_client_info_t *client, flow_info_t *flow)
+static int update_url_visiting_info(af_client_info_t *client, flow_info_t *flow)
 {
 	char *host = NULL;
 	char host_buf[MAX_REPORT_URL_LEN] = {0};
@@ -2046,7 +2044,7 @@ int update_url_visiting_info(af_client_info_t *client, flow_info_t *flow)
 }
 
 
-int dpi_main(flow_info_t *flow)
+static int dpi_main(flow_info_t *flow)
 {
 	dpi_http_proto(flow);
 	dpi_https_proto(flow);
@@ -2058,7 +2056,7 @@ int dpi_main(flow_info_t *flow)
 	return 0;
 }
 
-void af_get_smac(struct sk_buff *skb, u_int8_t *smac)
+static void af_get_smac(struct sk_buff *skb, u_int8_t *smac)
 {
 	struct ethhdr *ethhdr = NULL;
 	ethhdr = eth_hdr(skb);
@@ -2067,12 +2065,12 @@ void af_get_smac(struct sk_buff *skb, u_int8_t *smac)
 	else
 		memcpy(smac, &skb->cb[40], ETH_ALEN);
 }
-int is_ipv4_broadcast(uint32_t ip)
+static int is_ipv4_broadcast(uint32_t ip)
 {
 	return (ip & 0x00FFFFFF) == 0x00FFFFFF;
 }
 
-int is_ipv4_multicast(uint32_t ip)
+static int is_ipv4_multicast(uint32_t ip)
 {
 	return (ip & 0xF0000000) == 0xE0000000;
 }
@@ -2116,7 +2114,7 @@ static int af_match_private_lan_dst(flow_info_t *f)
 	return 0;
 }
 
-int af_check_bcast_ip(flow_info_t *f)
+static int af_check_bcast_ip(flow_info_t *f)
 {
 
 	if (0 == f->src || 0 == f->dst)
@@ -2155,16 +2153,15 @@ static void af_send_tcp_reset(struct sk_buff *skb)
 #endif
 }
 
-void send_reset_packet(struct sk_buff *skb, flow_info_t *flow)
+static void send_reset_packet(struct sk_buff *skb, flow_info_t *flow)
 {
 	if (af_should_send_tcp_rst(skb, flow))
 		af_send_tcp_reset(skb);
 }
 
 
-u_int32_t check_app_action_changed(int action, u_int32_t app_id, af_client_info_t *client)
+static u_int32_t check_app_action_changed(int action, u_int32_t app_id, af_client_info_t *client)
 {
-	u_int8_t drop = 0;
 	int changed = 0;
 	u_int32_t max_jiffies = 30 * HZ;
 	u_int32_t interval_jiffies = jiffies - g_appfilter_update_jiffies;
@@ -2184,7 +2181,7 @@ u_int32_t check_app_action_changed(int action, u_int32_t app_id, af_client_info_
 	return changed;
 }
 
-u_int32_t fwx_hook_bypass_handle(struct sk_buff *skb, struct net_device *dev)
+static u_int32_t fwx_hook_bypass_handle(struct sk_buff *skb, struct net_device *dev)
 {
 	flow_info_t flow;
 	af_conn_t *conn;
@@ -2366,18 +2363,16 @@ u_int32_t fwx_hook_bypass_handle(struct sk_buff *skb, struct net_device *dev)
 	return ret;
 }
 
-u_int32_t fwx_hook_gateway_handle(struct sk_buff *skb, struct net_device *dev)
+static u_int32_t fwx_hook_gateway_handle(struct sk_buff *skb, struct net_device *dev)
 {
 	unsigned long long total_packets = 0;
 	flow_info_t flow;
-	u_int8_t smac[ETH_ALEN];
 	enum ip_conntrack_info ctinfo;
 	struct nf_conn *ct = NULL;
 	struct nf_conn_acct *acct;
 	af_client_info_t *client = NULL;
 	u_int32_t ret = NF_ACCEPT;
 	u_int32_t app_id = 0;
-	u_int8_t drop = 0;
 	u_int8_t malloc_data = 0;
 	int is_record_whitelist = 0;
 	if (!strstr(dev->name, g_lan_ifname))
