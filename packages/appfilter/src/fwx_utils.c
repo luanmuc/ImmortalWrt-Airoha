@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <ctype.h>
+#include <fcntl.h>#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -200,16 +200,34 @@ int fwx_parse_time_str(const char *time_str, fwx_time_period_t *periods, int max
 
 
 void update_fwx_proc_value(char *key, char *value){
-    char cmd_buf[128] = {0};
     char file_path[128] = {0};
     char old_value[128] = {0};
-    sprintf(file_path, "/proc/sys/fwx/%s", key);
+    int fd;
+    size_t len;
 
-    af_read_file_value(file_path, old_value, sizeof(old_value));    
-    if (strcmp(old_value, value) != 0){
-        sprintf(cmd_buf, "echo %s >/proc/sys/fwx/%s", value, key);
-        system(cmd_buf);
+    if (!key || !value)
+        return;
+
+    snprintf(file_path, sizeof(file_path), "/proc/sys/fwx/%s", key);
+
+    af_read_file_value(file_path, old_value, sizeof(old_value));
+    if (strcmp(old_value, value) == 0)
+        return;
+
+    /*
+     * 原实现是 sprintf("echo %s >/proc/sys/fwx/%s") + system()，value 直接来自
+     * UCI（lan_ifname 等），含 ';'、'`'、'$()' 时会以 root 身份执行任意命令。
+     * 这里改为直接写 proc 文件，值不经过 shell，同时也避免了 cmd_buf 的栈溢出。
+     */
+    fd = open(file_path, O_WRONLY | O_CLOEXEC);
+    if (fd < 0) {
+        fprintf(stderr, "open %s failed\n", file_path);
+        return;
     }
+    len = strlen(value);
+    if (write(fd, value, len) != (ssize_t)len)
+        fprintf(stderr, "write %s failed\n", file_path);
+    close(fd);
 }
 
 void update_fwx_proc_u32_value(char *key, u_int32_t value){

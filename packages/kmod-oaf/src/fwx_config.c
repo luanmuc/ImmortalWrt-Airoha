@@ -81,6 +81,13 @@ int fwx_config_handle(char *config, unsigned int len)
 		cJSON_Delete(config_obj);
 		return -1;
 	}
+	/* api 字段可能是数字/对象/数组，此时 valuestring 为 NULL，
+	 * strcmp(NULL, ...) 会直接崩内核（echo '{"api":123}' > /dev/fwx 即可触发）。 */
+	if (!api_obj->valuestring || api_obj->type != cJSON_String){
+		printk("error, api obj is not a string\n");
+		cJSON_Delete(config_obj);
+		return -1;
+	}
 
 	cJSON *temp_data_obj = NULL;
 	if (!data_obj){

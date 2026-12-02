@@ -2,7 +2,7 @@
 
 `ubi` 变体的 U-Boot 里内置了一个恢复页面 —— **Airoha Web U-Boot**。**机器刷坏了，插上网线用浏览器就能救回来** —— 不用串口，不用在电脑上架 TFTP 服务器，不用装任何工具。
 
-当前版本 **1.0.1**，在 `master-airoha` 线上维护，XG-040G-MD、XG-040G-MF、XG-040G-TF 与 ZN504XG-D 共用同一份页面。0.1.x 的开发历史归档在 `archive/master-XG-040G-MD-httpd`。
+当前版本 **1.1.0**，在 `master-airoha` 线上维护，XG-040G-MD、XG-040G-MF、XG-040G-TF 与 ZN504XG-D 共用同一份页面。0.1.x 的开发历史归档在 `archive/master-XG-040G-MD-httpd`。
 
 > 想要图文版、从零开始的操作教程（含实拍接线图与串口截图），见 **[网页救砖指南](https://luanmuc.github.io/ImmortalWrt-Airoha/recovery-guide.html)**。本文档是技术参考，覆盖设计取舍与踩过的坑。
 

@@ -92,7 +92,7 @@ env:
   #   ccache 上限 7G，全量实测 3.2G，换配置/加包后峰值约 4-5G
   # 合计上限 8.4G，留 1.6G 缓冲；且 GitHub 统计的是压缩后体积，
   # 实际占用还会更小。设 7G 是天花板不是会占满，不会把 dl 挤掉。
-  CCACHE_MAXSIZE: 4G
+  CCACHE_MAXSIZE: 7G
   # 以下三条 rules.mk 里没有，只在 ccache 自己的文档和 WarpBuild 的指南里
   # 才提到，而它们正是命中率卡在 39.3% 的另一半原因：
   #  - COMPILERCHECK=content：按编译器二进制内容算哈希，默认的 mtime 方式
@@ -1016,7 +1016,10 @@ jobs:
         df -h /home/runner/work | tail -1
         du -sh "$OPENWRT_PATH/.ccache" "$OPENWRT_PATH/build_dir" "$OPENWRT_PATH/staging_dir" "$OPENWRT_PATH/bin" 2>/dev/null || true
         rm -rf "$OPENWRT_PATH"/build_dir/* 2>/dev/null || true
-        rm -rf "$OPENWRT_PATH"/tmp 2>/dev/null || true
+        # tmp 只删 info/（每包一个 .info，上万个，几 MB）；整个 tmp 不能删 ——
+        # Publish Pages Site 唯一的输入就是 tmp/.packageinfo（选包页索引的数据源），
+        # 删了整个目录那一步只会打一条 warning 再 exit 0，选包页从此永远不更新。
+        rm -rf "$OPENWRT_PATH"/tmp/info 2>/dev/null || true
         # staging_dir 一个字节都不能删：Pack Bootloader Kit 找不到 ubinize 就是它。
         # 带 OpenWrt -E 补丁的 ubinize 位于 staging_dir/host/bin/，
         # 第 11 轮整目录删掉后打包步骤直接 error 退出。build_dir 才是几个 G 的大头。

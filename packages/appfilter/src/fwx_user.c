@@ -717,17 +717,41 @@ static int load_client_backup_from_file(const char *file_path) {
 
     reset_client_runtime_fields(client);
 
-    if (json_object_object_get_ex(json_obj, "ip", &value_obj))
-        strncpy(client->ip, json_object_get_string(value_obj), sizeof(client->ip) - 1);
+    if (json_object_object_get_ex(json_obj, "ip", &value_obj)) {
+        /* json_object_get_string 对 json_type_null 返回 NULL，原写法直接
+         * strncpy(dst, NULL, n) 会段错误。备份文件在本地，任何能写该目录
+         * 的进程都能让 OAF 主进程起不来。 */
+        const char *_v = json_object_get_string(value_obj);
+        if (_v)
+            snprintf(client->ip, sizeof(client->ip), "%s", _v);
+    }
     client->ip[sizeof(client->ip) - 1] = '\0';
-    if (json_object_object_get_ex(json_obj, "ipv6", &value_obj))
-        strncpy(client->ipv6, json_object_get_string(value_obj), sizeof(client->ipv6) - 1);
+    if (json_object_object_get_ex(json_obj, "ipv6", &value_obj)) {
+        /* json_object_get_string 对 json_type_null 返回 NULL，原写法直接
+         * strncpy(dst, NULL, n) 会段错误。备份文件在本地，任何能写该目录
+         * 的进程都能让 OAF 主进程起不来。 */
+        const char *_v = json_object_get_string(value_obj);
+        if (_v)
+            snprintf(client->ipv6, sizeof(client->ipv6), "%s", _v);
+    }
     client->ipv6[sizeof(client->ipv6) - 1] = '\0';
-    if (json_object_object_get_ex(json_obj, "hostname", &value_obj))
-        strncpy(client->hostname, json_object_get_string(value_obj), sizeof(client->hostname) - 1);
+    if (json_object_object_get_ex(json_obj, "hostname", &value_obj)) {
+        /* json_object_get_string 对 json_type_null 返回 NULL，原写法直接
+         * strncpy(dst, NULL, n) 会段错误。备份文件在本地，任何能写该目录
+         * 的进程都能让 OAF 主进程起不来。 */
+        const char *_v = json_object_get_string(value_obj);
+        if (_v)
+            snprintf(client->hostname, sizeof(client->hostname), "%s", _v);
+    }
     client->hostname[sizeof(client->hostname) - 1] = '\0';
-    if (json_object_object_get_ex(json_obj, "nickname", &value_obj))
-        strncpy(client->nickname, json_object_get_string(value_obj), sizeof(client->nickname) - 1);
+    if (json_object_object_get_ex(json_obj, "nickname", &value_obj)) {
+        /* json_object_get_string 对 json_type_null 返回 NULL，原写法直接
+         * strncpy(dst, NULL, n) 会段错误。备份文件在本地，任何能写该目录
+         * 的进程都能让 OAF 主进程起不来。 */
+        const char *_v = json_object_get_string(value_obj);
+        if (_v)
+            snprintf(client->nickname, sizeof(client->nickname), "%s", _v);
+    }
     client->nickname[sizeof(client->nickname) - 1] = '\0';
     if (json_object_object_get_ex(json_obj, "expire", &value_obj))
         client->expire = json_object_get_int(value_obj);
@@ -1886,6 +1910,8 @@ void update_client_hostname(void)
         if (!node)
         {
             node = add_client_node(mac_buf);
+            if (!node)
+                continue;
             strncpy(node->ip, ip_buf, sizeof(node->ip));
             node->online = 0;
             node->offline_time = get_timestamp();

@@ -53,6 +53,9 @@ git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
 stage() {
+  # 整个函数都开 nullglob：下面两处通配（guide/img/*、recovery-guide_*.html）
+  # 在文件被清空时会让 cp 因「不匹配」失败，set -e 直接终止发布。
+  shopt -s nullglob
   cp "$GITHUB_WORKSPACE/portal/index.html" "$GH/index.html"
   cp "$GITHUB_WORKSPACE/selector/index.html" "$GH/packages.html"
   cp "$GITHUB_WORKSPACE/guide/recovery-guide.html" "$GH/recovery-guide.html"
@@ -64,9 +67,7 @@ stage() {
   # 卡片链过去。文件名进 URL，改名会断链。
   cp "$GITHUB_WORKSPACE"/guide/recovery-guide_*.html "$GH/"
   # 没有新 json 就不动已有索引，只刷网页
-  shopt -s nullglob
   jsons=( "$PAGES"/*.json )
-  shopt -u nullglob
   if [ ${#jsons[@]} -gt 0 ]; then
     cp "${jsons[@]}" "$GH/"
   else
@@ -74,6 +75,7 @@ stage() {
   fi
   touch "$GH/.nojekyll"
   git add -A
+  shopt -u nullglob
 }
 
 # 两条线同时推时后推的那个会被拒。浅克隆上 rebase 不可靠，

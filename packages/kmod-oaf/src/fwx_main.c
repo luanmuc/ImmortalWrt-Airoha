@@ -2238,6 +2238,8 @@ u_int32_t fwx_hook_bypass_handle(struct sk_buff *skb, struct net_device *dev)
 	if (flow.src)
 		client->ip = flow.src;
 	is_record_whitelist = client->record_whitelist;
+	if (client)
+		af_client_get(client);
 	AF_CLIENT_UNLOCK_W();
 
 
@@ -2245,6 +2247,7 @@ u_int32_t fwx_hook_bypass_handle(struct sk_buff *skb, struct net_device *dev)
    	conn = af_conn_find_and_add(flow.src, flow.dst, flow.sport, flow.dport, flow.l4_protocol);
 	if (!conn){
 		spin_unlock(&af_conn_lock);
+		af_client_put(client);
 		return NF_ACCEPT;
 	}
 
@@ -2255,6 +2258,7 @@ u_int32_t fwx_hook_bypass_handle(struct sk_buff *skb, struct net_device *dev)
 
 	if (conn->app_id == 0 && conn->drop == 1){
 		//send_reset_packet(skb, &flow);
+		af_client_put(client);
 		return NF_DROP;
 	}
 	if (conn->app_id != 0)
@@ -2271,6 +2275,7 @@ u_int32_t fwx_hook_bypass_handle(struct sk_buff *skb, struct net_device *dev)
 	else{
 		if (g_by_pass_accl) {
 			if (conn->total_pkts > 256)	{
+				af_client_put(client);
 				return NF_ACCEPT;
 			}
 		}
@@ -2279,8 +2284,10 @@ u_int32_t fwx_hook_bypass_handle(struct sk_buff *skb, struct net_device *dev)
 			/* Limit both the copy and subsequent DPI reads to this prefix. */
 			flow.l4_len = min(flow.l4_len, MAX_AF_SUPPORT_DATA_LEN);
 			flow.l4_data = read_skb(skb, flow.l4_data - skb->data, flow.l4_len);
-			if (!flow.l4_data)
+			if (!flow.l4_data) {
+				af_client_put(client);
 				return NF_ACCEPT;
+			}
 			AF_LMT_DEBUG("##match nonlinear skb, len = %d\n", flow.l4_len);
 			malloc_data = 1;
 		}
@@ -2355,6 +2362,7 @@ u_int32_t fwx_hook_bypass_handle(struct sk_buff *skb, struct net_device *dev)
 			kfree(flow.l4_data);
 		}
 	}
+	af_client_put(client);
 	return ret;
 }
 
@@ -2403,6 +2411,8 @@ u_int32_t fwx_hook_gateway_handle(struct sk_buff *skb, struct net_device *dev)
 	}
 	client->update_jiffies = jiffies;
 	is_record_whitelist = client->record_whitelist;
+	if (client)
+		af_client_get(client);
 	AF_CLIENT_UNLOCK_R();
 
 	app_id = fwx_ct_get_appid(ct);
@@ -2419,6 +2429,7 @@ u_int32_t fwx_hook_gateway_handle(struct sk_buff *skb, struct net_device *dev)
 		if (app_id > 0 && app_id < 1000){
 			if (g_appfilter_enable && ct_action) {
 				AF_LMT_DEBUG("ct drop appid = %d\n", app_id);
+				af_client_put(client);
 				return NF_DROP;
 			}
 		}
@@ -2439,6 +2450,7 @@ u_int32_t fwx_hook_gateway_handle(struct sk_buff *skb, struct net_device *dev)
 			}
 			if (g_appfilter_enable && ct_action) {
 				AF_LMT_DEBUG("drop appid = %d, ct_action = %d\n", app_id, ct_action);
+				af_client_put(client);
 				return NF_DROP;
 			}
 		}
@@ -2448,14 +2460,17 @@ u_int32_t fwx_hook_gateway_handle(struct sk_buff *skb, struct net_device *dev)
 	if (fwx_ct_test_bit(ct, FWX_CT_DROP_BIT)){
 		if (fwx_ct_has_valid_drop_mark(ct)) {
 			AF_LMT_DEBUG("ct drop, mark = 0x%x\n", fwx_ct_mark_get(ct));
+			af_client_put(client);
 			return NF_DROP;
 		}
 		AF_LMT_DEBUG("ignore invalid ct drop mark, mark = 0x%x\n", fwx_ct_mark_get(ct));
 	}
 
 	app_id = fwx_ct_get_appid(ct);
-	if (app_id != 0 && fwx_ct_is_valid_appid(app_id))
+	if (app_id != 0 && fwx_ct_is_valid_appid(app_id)) {
+		af_client_put(client);
 		return NF_ACCEPT;
+	}
 
 
 	if (fwx_ct_test_bit(ct, FWX_CT_CLIENT_HELLO_BIT)) {
@@ -2465,20 +2480,26 @@ u_int32_t fwx_hook_gateway_handle(struct sk_buff *skb, struct net_device *dev)
 
 
 	acct = nf_conn_acct_find(ct);
-	if (!acct)
+	if (!acct) {
+		af_client_put(client);
 		return NF_ACCEPT;
+	}
 	total_packets = (unsigned long long)atomic64_read(&acct->counter[IP_CT_DIR_ORIGINAL].packets) + (unsigned long long)atomic64_read(&acct->counter[IP_CT_DIR_REPLY].packets);
 
-	if (total_packets > MAX_DPI_PKT_NUM)
+	if (total_packets > MAX_DPI_PKT_NUM) {
+		af_client_put(client);
 		return NF_ACCEPT;
+	}
 
 	if (skb_is_nonlinear(skb))
 	{
 		/* Limit both the copy and subsequent DPI reads to this prefix. */
 		flow.l4_len = min(flow.l4_len, MAX_AF_SUPPORT_DATA_LEN);
 		flow.l4_data = read_skb(skb, flow.l4_data - skb->data, flow.l4_len);
-		if (!flow.l4_data)
+		if (!flow.l4_data) {
+			af_client_put(client);
 			return NF_ACCEPT;
+		}
 		malloc_data = 1;
 	}
 	dpi_main(&flow);
@@ -2555,6 +2576,7 @@ u_int32_t fwx_hook_gateway_handle(struct sk_buff *skb, struct net_device *dev)
 			kfree(flow.l4_data);
 		}
 	}
+	af_client_put(client);
 	return ret;
 }
 

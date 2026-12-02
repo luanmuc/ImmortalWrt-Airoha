@@ -314,18 +314,30 @@ struct json_object *fwx_api_add_filter_rule(struct json_object *req_obj) {
         
 
         char time_rule_str[256] = {0};
+        size_t tr_len = 0;
+        int tr_overflow = 0;
         int weekdays_len = json_object_array_length(weekdays_obj);
         for (j = 0; j < weekdays_len; j++) {
             struct json_object *weekday_obj = json_object_array_get_idx(weekdays_obj, j);
             char weekday_str[16];
+            int _n;
             snprintf(weekday_str, sizeof(weekday_str), "%d", json_object_get_int(weekday_obj));
-            if (j > 0) strcat(time_rule_str, ",");
-            strcat(time_rule_str, weekday_str);
+            _n = snprintf(time_rule_str + tr_len, sizeof(time_rule_str) - tr_len,
+                          "%s%s", (j > 0 ? "," : ""), weekday_str);
+            if (_n < 0 || (size_t)_n >= sizeof(time_rule_str) - tr_len) { tr_overflow = 1; break; }
+            tr_len += (size_t)_n;
         }
-        strcat(time_rule_str, ",");
-        strcat(time_rule_str, json_object_get_string(start_time_obj));
-        strcat(time_rule_str, ",");
-        strcat(time_rule_str, json_object_get_string(end_time_obj));
+        if (!tr_overflow) {
+            const char *_st = json_object_get_string(start_time_obj);
+            const char *_et = json_object_get_string(end_time_obj);
+            int _n = snprintf(time_rule_str + tr_len, sizeof(time_rule_str) - tr_len,
+                              ",%s,%s", _st ? _st : "", _et ? _et : "");
+            if (_n < 0 || (size_t)_n >= sizeof(time_rule_str) - tr_len) tr_overflow = 1;
+        }
+        if (tr_overflow) {
+            LOG_WARN("time_rule string too long, skipped\n");
+            continue;
+        }
         
         snprintf(buf, sizeof(buf), "appfilter.@rule[-1].time_rule");
         fwx_uci_add_list(uci_ctx, buf, time_rule_str);
@@ -444,18 +456,30 @@ struct json_object *fwx_api_update_filter_rule(struct json_object *req_obj) {
             }
             
             char time_rule_str[256] = {0};
+            size_t tr_len = 0;
+            int tr_overflow = 0;
             int weekdays_len = json_object_array_length(weekdays_obj);
             for (j = 0; j < weekdays_len; j++) {
                 struct json_object *weekday_obj = json_object_array_get_idx(weekdays_obj, j);
                 char weekday_str[16];
+                int _n;
                 snprintf(weekday_str, sizeof(weekday_str), "%d", json_object_get_int(weekday_obj));
-                if (j > 0) strcat(time_rule_str, ",");
-                strcat(time_rule_str, weekday_str);
+                _n = snprintf(time_rule_str + tr_len, sizeof(time_rule_str) - tr_len,
+                              "%s%s", (j > 0 ? "," : ""), weekday_str);
+                if (_n < 0 || (size_t)_n >= sizeof(time_rule_str) - tr_len) { tr_overflow = 1; break; }
+                tr_len += (size_t)_n;
             }
-            strcat(time_rule_str, ",");
-            strcat(time_rule_str, json_object_get_string(start_time_obj));
-            strcat(time_rule_str, ",");
-            strcat(time_rule_str, json_object_get_string(end_time_obj));
+            if (!tr_overflow) {
+                const char *_st = json_object_get_string(start_time_obj);
+                const char *_et = json_object_get_string(end_time_obj);
+                int _n = snprintf(time_rule_str + tr_len, sizeof(time_rule_str) - tr_len,
+                                  ",%s,%s", _st ? _st : "", _et ? _et : "");
+                if (_n < 0 || (size_t)_n >= sizeof(time_rule_str) - tr_len) tr_overflow = 1;
+            }
+            if (tr_overflow) {
+                LOG_WARN("time_rule string too long, skipped\n");
+                continue;
+            }
             
             snprintf(buf, sizeof(buf), "appfilter.@rule[%d].time_rule", index);
             fwx_uci_add_list(uci_ctx, buf, time_rule_str);

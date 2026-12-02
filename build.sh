@@ -2,7 +2,7 @@
 #
 # XG-040G-MD 本地编译脚本
 #
-# 参数与 .github/workflows/xg-040g-md-immortalwrt.yml 的 Run workflow 输入一一对应，
+# 参数与 .github/workflows/immortalwrt-airoha.yml 的 Run workflow 输入一一对应，
 # 目的是让本地编译和 CI 编出同样的固件。用法见 docs/local-build.md。
 #
 #   ./build.sh                                  # master 线 + ubi 变体
@@ -220,7 +220,7 @@ info "源码 $SRC_DIR"
 # 磁盘：build_dir + staging_dir + 工具链约 30 GB，编到一半没空间很难收拾
 CHECK_DIR="$SRC_DIR"; [ -d "$CHECK_DIR" ] || CHECK_DIR="$(dirname "$SRC_DIR")"
 AVAIL_GB=$(( $(df -Pk "$CHECK_DIR" | awk 'NR==2{print $4}') / 1024 / 1024 ))
-[ "$AVAIL_GB" -ge 25 ] || die "$CHECK_DIR 只剩 ${AVAIL_GB} GB，至少需要 40 GB"
+[ "$AVAIL_GB" -ge 25 ] || die "$CHECK_DIR 只剩 ${AVAIL_GB} GB，至少需要 25 GB（建议 40 GB）"
 [ "$AVAIL_GB" -ge 40 ] || warn "$CHECK_DIR 只剩 ${AVAIL_GB} GB，建议 40 GB 以上"
 
 # -------------------------------------------------------------- 获取源码
@@ -339,18 +339,32 @@ fi
 
 # ---------------------------------------------------------------- feeds
 
-# 本仓库 packages/ 下的包（目前只有 luci-app-airoha-npu）挂成一个 src-link feed，
-# 不进源码仓库。src-link 建的是符号链接不复制，所以改完包直接重编即可。
-# feeds.conf 优先于 feeds.conf.default，没有就先复制一份再追加。
+# feeds.conf 优先于 feeds.conf.default，没有就先复制一份。
+#
+# 两个自定义 feed，优先级不同，与 CI 的 ImmortalWrt-Airoha workflow 保持一致：
+#   1) src-git luanmuc  —— 自维护插件仓，插在**第一行**。feeds 的 lookup_package
+#      按 feeds.conf 行序遍历、先命中先赢，重名包（luci-theme-argon、adguardhome）
+#      必须走插件仓版，否则官方 feed 的旧版会顶掉。
+#   2) src-link loong   —— 本仓库 packages/（appfilter / kmod-oaf / luci-app-oaf /
+#      luci-app-airoha-npu）。src-link 建符号链接不复制，改完包直接重编即可。
+#      放最后：这几个包官方没有同名项，不会被顶，但优先级仍应低于插件仓。
 if [ ! -f feeds.conf ]; then
     cp feeds.conf.default feeds.conf
+fi
+if ! grep -q "^src-git luanmuc " feeds.conf; then
+    info "挂载插件仓 luanmuc（置首行，重名包以它为准）"
+    sed -i '1i src-git luanmuc https://github.com/luanmuc/openwrt-plugins.git;main' feeds.conf
 fi
 if ! grep -q "^src-link loong " feeds.conf; then
     info "挂载本地 feed loong -> $REPO_ROOT/packages"
     echo "src-link loong $REPO_ROOT/packages" >> feeds.conf
 fi
 
-if [ "$DO_UPDATE" = "1" ] || [ ! -d package/feeds ]; then
+# 除了「要更新」和「首次没有 package/feeds」，还要单独判一下 luanmuc feed 有没有装上：
+# 老树在加这个 feed 之前就装过 feeds，package/feeds 目录存在、但里面没有 luanmuc，
+# 此时 --no-update 会一路用到 defconfig，把 14 个插件仓的包静默丢弃，编出缺包的固件。
+# 所以缺 luanmuc 时无条件补一次 feeds（只装 feed，不重编，代价很小）。
+if [ "$DO_UPDATE" = "1" ] || [ ! -d package/feeds ] || [ ! -d package/feeds/luanmuc ]; then
     info "安装 feeds"
     ./scripts/feeds update -a
     ./scripts/feeds install -a
@@ -423,10 +437,18 @@ make defconfig
 
 # ccache：本地第二次起，没改过的内核与包直接命中对象缓存，不再重编。
 # defconfig 会把 .config 整份重写，所以必须在这之后补，否则被丢掉。
+#
+# 顺序和内容都不能省：Config-devel.in 里 CCACHE 声明为
+#   bool "Use ccache" if DEVEL
+# DEVEL 没开时这个符号在 Kconfig 里根本不可见，conf --syncconfig 会把光秃秃的
+# CONFIG_CCACHE=y 当无效行删掉 —— 结果就是「装了 ccache、也写了配置，
+# 但一次都没被调用」。CI 那边同样先补 DEVEL 再补 CCACHE。
+# DEVEL 只是解锁高级菜单的开关，构建逻辑里零引用，开了无副作用。
 if command -v ccache >/dev/null 2>&1; then
+    grep -q '^CONFIG_DEVEL=y' .config || echo 'CONFIG_DEVEL=y' >> .config
     grep -q '^CONFIG_CCACHE=y' .config || echo 'CONFIG_CCACHE=y' >> .config
     export CCACHE_DIR="${CCACHE_DIR:-$HOME/.ccache/openwrt-airoha}"
-    export CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-8G}"
+    export CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-7G}"
     export CCACHE_COMPRESS=1
     mkdir -p "$CCACHE_DIR"
     info "已启用 ccache：$CCACHE_DIR（上限 $CCACHE_MAXSIZE）"
@@ -458,7 +480,8 @@ for n in want["add"]:
         miss.append(n)
 for n in want["rm"]:
     if re.search(r"^CONFIG_PACKAGE_%s=[ym]$" % re.escape(n), cfg, re.M):
-        miss.append("-" + n)
+        # 被其它已选包依赖时 defconfig 会把它拉回来，这不是错误，与 CI 一致只提示
+        print("    WARNING: %s 被其它已选软件包依赖，无法移除，仍会编入固件" % n)
 if miss:
     sys.exit("附加软件包未生效: %s\n包名可能拼错，或该分支没有这个包（defconfig 会静默丢弃）" % " ".join(miss))
 PY

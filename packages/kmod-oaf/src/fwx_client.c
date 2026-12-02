@@ -184,7 +184,7 @@ nf_client_list_clear(void)
 			spin_unlock_bh(&p->visit_info_lock);
 			
 			list_del(&(p->hlist));
-			kfree(p);
+			af_client_put(p);
 		}
 	}
 	AF_CLIENT_UNLOCK_W();
@@ -243,6 +243,28 @@ af_client_info_t *find_and_add_af_client(unsigned char *mac)
 }	
 
 
+/*
+ * 引用计数约定：
+ *   - 节点插入链表时 refcnt = 1，代表"链表自己"这一份。
+ *   - 任何要在释放链表锁之后继续使用节点的代码，必须先在锁内 af_client_get()，
+ *     用完再 af_client_put()；否则节点可能被 check_client_expire() 删除并 kfree，
+ *     形成 use-after-free。
+ *   - 删除路径先 list_del() 再 af_client_put()，只有最后一个使用者放掉引用后才真正 kfree。
+ */
+void af_client_get(af_client_info_t *client)
+{
+	if (client)
+		refcount_inc(&client->refcnt);
+}
+
+void af_client_put(af_client_info_t *client)
+{
+	if (!client)
+		return;
+	if (refcount_dec_and_test(&client->refcnt))
+		kfree(client);
+}
+
 af_client_info_t *find_af_client_by_ip(unsigned int ip)
 {
 	af_client_info_t *node;
@@ -294,6 +316,7 @@ nf_client_add(unsigned char *mac)
 	}
 
 	memset(node, 0, sizeof(af_client_info_t));
+	refcount_set(&node->refcnt, 1);
 	memcpy(node->mac, mac, MAC_ADDR_LEN);
 	node->record_whitelist = fwx_match_record_whitelist(node->mac);
 
@@ -337,7 +360,7 @@ void check_client_expire(void)
 				stop_client_timer(node);
 				remove_client_proc_dir(node);
 				list_del(&(node->hlist));
-				kfree(node);
+				af_client_put(node);
 				AF_CLIENT_UNLOCK_W();
 				return;
 			}
@@ -511,10 +534,16 @@ int __af_visit_info_report(af_client_info_t *node)
 				info->total_num = 0;
 				continue;
 			}
+			/* info_array 只有 MAX_RECORD_APP_NUM(64) 个槽位，而上限实际是
+			 * MAX_VISIT_INFO_HASH_SIZE(32) 个桶 × 每桶任意节点数。一台设备
+			 * 60 秒内访问 65 个以上 app 就会写穿栈。 */
+			if (total_count >= MAX_RECORD_APP_NUM)
+				goto collect_done;
 			info_array[total_count++] = info;
 			info->total_num = 0; //clean all
 		}
 	}
+collect_done:
 	
 	if (total_count > 0) {
 		sort(info_array, total_count, sizeof(app_visit_info_t *), compare_visit_info_count, NULL);

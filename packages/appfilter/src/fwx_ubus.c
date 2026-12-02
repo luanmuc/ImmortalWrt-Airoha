@@ -3,7 +3,7 @@
  * Copyright(c) 2026 destan19(TT) <www.fanchmwrt.com>  
 */
 #include <unistd.h>
-#include <stdlib.h>
+#include <sys/wait.h>#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <ctype.h>
@@ -4225,11 +4225,22 @@ static int handle_set_nickname(struct ubus_context *ctx, struct ubus_object *obj
     }
     printf("msg_obj_str: %s\n", msg_obj_str);
     struct json_object *req_obj = json_tokener_parse(msg_obj_str);
+    /* 请求体不是合法 JSON 时 req_obj 为 NULL，json_object_object_get(NULL,...)
+     * 直接段错误。同文件 ubus_handle_common 有判空，这里漏了。 */
+    if (!req_obj) {
+        free(msg_obj_str);
+        json_object_put(response);
+        return -1;
+    }
     struct json_object *mac_obj = json_object_object_get(req_obj, "mac");
    
     struct json_object *nickname_obj = json_object_object_get(req_obj, "nickname");
-    if (!nickname_obj || !mac_obj)
+    if (!nickname_obj || !mac_obj) {
+        json_object_put(req_obj);
+        free(msg_obj_str);
+        json_object_put(response);
         return -1;
+    }
     
     
     struct uci_context *uci_ctx = uci_alloc_context();
@@ -4252,6 +4263,9 @@ static int handle_set_nickname(struct ubus_context *ctx, struct ubus_object *obj
     if (strlen(json_object_get_string(nickname_obj)) > 0) {
         if (index == -1) {
             fwx_uci_add_section(uci_ctx, "user_info", "user_info");
+            /* 新建的 section 追加在末尾，索引正好是原来的数量。
+             * 漏了这行会拼出 user_info.@user_info[-1].mac，首次设昵称静默失败。 */
+            index = num;
         }
         fwx_uci_set_array_value(uci_ctx, "user_info.@user_info[%d].mac", index, (char *)json_object_get_string(mac_obj));
         fwx_uci_set_array_value(uci_ctx, "user_info.@user_info[%d].nickname", index, (char *)json_object_get_string(nickname_obj));
@@ -7950,6 +7964,32 @@ struct json_object *fwx_api_get_record_base(struct json_object *req_obj) {
     return fwx_gen_api_response_data(API_CODE_SUCCESS, data_obj);
 }
 
+/* 数据目录只允许绝对路径 + [A-Za-z0-9._/-]，且不得含 ".."。
+ * fwx_api_set_record_base() 会把路径直接拼进 system()，原先只校验
+ * "非空 / 不是 / / 长度<=64"，"a;reboot" 三条全过，等于给 ubus 调用方
+ * 一个 root 命令执行入口。 */
+static int fwx_record_path_is_safe(const char *p)
+{
+    size_t i, n;
+
+    if (!p || p[0] != '/')
+        return 0;
+    n = strlen(p);
+    if (n < 2 || n > 64)
+        return 0;
+    if (strstr(p, ".."))
+        return 0;
+    for (i = 0; i < n; i++) {
+        char c = p[i];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '/' || c == '-' ||
+            c == '_' || c == '.')
+            continue;
+        return 0;
+    }
+    return 1;
+}
+
 struct json_object *fwx_api_set_record_base(struct json_object *req_obj) {
     struct uci_context *ctx = uci_alloc_context();
     if (!ctx) {
@@ -8003,22 +8043,14 @@ struct json_object *fwx_api_set_record_base(struct json_object *req_obj) {
         return fwx_gen_api_response_data(API_CODE_ERROR, NULL);
     }
 
-    if (strcmp(history_data_path, "/") == 0) {
+    if (!fwx_record_path_is_safe(history_data_path)) {
+        LOG_WARN("reject unsafe history_data_path: %s\n", history_data_path);
         uci_free_context(ctx);
         return fwx_gen_api_response_data(API_CODE_ERROR, NULL);
     }
 
-    if (strcmp(base_data_path, "/") == 0) {
-        uci_free_context(ctx);
-        return fwx_gen_api_response_data(API_CODE_ERROR, NULL);
-    }
-
-    if (strlen(history_data_path) > 64) {
-        uci_free_context(ctx);
-        return fwx_gen_api_response_data(API_CODE_ERROR, NULL);
-    }
-
-    if (strlen(base_data_path) > 64) {
+    if (!fwx_record_path_is_safe(base_data_path)) {
+        LOG_WARN("reject unsafe base_data_path: %s\n", base_data_path);
         uci_free_context(ctx);
         return fwx_gen_api_response_data(API_CODE_ERROR, NULL);
     }
@@ -8504,18 +8536,32 @@ static int fwx_api_need_copyright(const char *api_name) {
 }
 
 static void fwx_forward_to_agent(struct json_object *req_obj) {
-	char *cmd_buf = NULL;
+	const char *req_str;
+	pid_t pid;
+	int status;
+
 	if (!req_obj)
 		return;
-    const char *req_str = json_object_to_json_string(req_obj);
-	int buf_len = strlen(req_str) + 128;
-	cmd_buf = (char *)malloc(buf_len);
-	if (!cmd_buf)
+
+	req_str = json_object_to_json_string(req_obj);
+	if (!req_str)
 		return;
-    snprintf(cmd_buf, buf_len, "ubus -t 2 call fwx_agent forward '%s'", req_str);
-	
-  	system(cmd_buf);
-	free(cmd_buf);
+
+	/*
+	 * 原实现把 req_str 塞进 "ubus ... forward '%s'" 交给 system()。JSON 字符串里
+	 * 合法出现的单引号会闭合外层引号，从而以 root 身份注入任意命令。
+	 * 改为 fork + execlp：参数以 argv 形式直接传给 ubus，完全不经过 shell。
+	 */
+	pid = fork();
+	if (pid < 0) {
+		LOG_WARN("fork for fwx_agent forward failed\n");
+		return;
+	}
+	if (pid == 0) {
+		execlp("ubus", "ubus", "-t", "2", "call", "fwx_agent", "forward", req_str, (char *)NULL);
+		_exit(127);
+	}
+	waitpid(pid, &status, 0);
 }
 
 struct json_object *fwx_api_get_dashboard_common(struct json_object *req_obj);

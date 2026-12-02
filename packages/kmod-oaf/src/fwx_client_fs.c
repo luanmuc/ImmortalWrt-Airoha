@@ -90,13 +90,20 @@ static void *af_client_get_idx(struct seq_file *seq, loff_t pos)
 
 static void *af_client_seq_start(struct seq_file *s, loff_t *pos)
 {
+    void *ret;
+
     AF_CLIENT_LOCK_R();
     if (*pos == 0)
     {
         return SEQ_START_TOKEN;
     }
 
-    return af_client_get_idx(s, *pos - 1);
+    ret = af_client_get_idx(s, *pos - 1);
+    /* seq_file 在 start() 返回 NULL 时不会调用 stop()，读锁会永久泄漏，
+     * 之后 af_client_hook 的写锁全部阻塞，转发路径挂死。 */
+    if (!ret)
+        AF_CLIENT_UNLOCK_R();
+    return ret;
 }
 
 static void *af_client_seq_next(struct seq_file *s, void *v, loff_t *pos)
@@ -406,8 +413,10 @@ static void *af_client_visit_seq_start(struct seq_file *s, loff_t *pos)
 	}
 	
 	v = af_client_visit_get_first_client(s);
-	if (!v)
+	if (!v) {
+		AF_CLIENT_UNLOCK_R();
 		return NULL;
+	}
 	
 	v = af_client_visit_get_next_visit(s, (af_client_info_t *)v);
 	(*pos)--;
@@ -420,6 +429,9 @@ static void *af_client_visit_seq_start(struct seq_file *s, loff_t *pos)
 		(*pos)--;
 	}
 	
+	/* start() 返回 NULL 时内核不会调 stop()，必须在这里主动放锁。 */
+	if (!v)
+		AF_CLIENT_UNLOCK_R();
 	return v;
 }
 
@@ -657,22 +669,24 @@ static void *single_client_visit_seq_start(struct seq_file *s, loff_t *pos)
 			st->current_visit_node = NULL;
 		}
 		
-		for (; st->visit_bucket < MAX_VISIT_INFO_HASH_SIZE; st->visit_bucket++) {
-			head = &st->client->visit_info_hash[st->visit_bucket];
-			if (!hlist_empty(head)) {
-				st->current_visit_node = head->first;
-				info = hlist_entry(head->first, app_visit_info_t, hlist);
-				(*pos)--;
-				if (*pos == 0) {
-					return info;
+			for (; st->visit_bucket < MAX_VISIT_INFO_HASH_SIZE; st->visit_bucket++) {
+				head = &st->client->visit_info_hash[st->visit_bucket];
+				if (!hlist_empty(head)) {
+					st->current_visit_node = head->first;
+					info = hlist_entry(head->first, app_visit_info_t, hlist);
+					(*pos)--;
+					if (*pos == 0) {
+						return info;
+					}
+					break;
 				}
-				break;
 			}
 		}
+		
+		/* start() 返回 NULL 时内核不会调 stop()，必须在这里主动放锁。 */
+		spin_unlock_bh(&st->client->visit_info_lock);
+		return NULL;
 	}
-	
-	return NULL;
-}
 
 static void *single_client_visit_seq_next(struct seq_file *s, void *v, loff_t *pos)
 {
@@ -820,18 +834,28 @@ int create_client_proc_dir(af_client_info_t *client)
 		return -1;
 	
 	sprintf(mac_str, MAC_FMT, MAC_ARRAY(client->mac));
-	
-	mutex_lock(&af_client_base_dir_mutex);
-	if (!g_af_client_base_dir) {
 
-		g_af_client_base_dir = proc_mkdir(AF_CLIENT_BASE_DIR, net->proc_net);
-		if (!g_af_client_base_dir) {
-			mutex_unlock(&af_client_base_dir_mutex);
-			AF_ERROR("create af_client base dir failed\n");
+	/* 本函数的唯一调用链是 af_client_hook -> nf_client_add，运行在
+	 * NET_RX_SOFTIRQ 软中断里，而 mutex_lock 在竞争时会睡眠，直接触发
+	 * "BUG: sleeping function called from invalid context"（每台新设备
+	 * 第一次上网触发一次）。base dir 已存在时完全不碰 mutex；不存在时
+	 * 用 trylock，抢不到就跳过本次，等下一次数据包再补建。 */
+	if (!g_af_client_base_dir) {
+		if (!mutex_trylock(&af_client_base_dir_mutex))
 			return -1;
+		if (!g_af_client_base_dir) {
+			g_af_client_base_dir = proc_mkdir(AF_CLIENT_BASE_DIR, net->proc_net);
+			if (!g_af_client_base_dir) {
+				mutex_unlock(&af_client_base_dir_mutex);
+				AF_ERROR("create af_client base dir failed\n");
+				return -1;
+			}
 		}
+		mutex_unlock(&af_client_base_dir_mutex);
 	}
-	mutex_unlock(&af_client_base_dir_mutex);
+
+	if (client->proc_dir)
+		return 0;	/* 已建过，避免重复 proc_mkdir 覆盖指针导致泄漏 */
 	
 	client_dir = proc_mkdir_data(mac_str, 0555, g_af_client_base_dir, client);
 	if (!client_dir) {

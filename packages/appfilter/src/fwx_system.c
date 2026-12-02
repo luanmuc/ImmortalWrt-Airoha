@@ -122,6 +122,28 @@ struct json_object *fwx_api_set_system_info(struct json_object *req_obj) {
         LOG_ERROR("Invalid lan_ifname value\n");
         return fwx_gen_api_response_data(API_CODE_ERROR, NULL);
     }
+    /* 这个值会经 fwx_uci_set_value 落盘，随后被 update_fwx_proc_value()
+     * 拼进 system("echo %s > ...")。原来只判空，传 "a;reboot" 这样的
+     * 长度 2~16 的字符串完全合法，等于给 ubus 调用方一个 root 命令执行入口。
+     * 接口名只可能是字母/数字/点/横线/下划线/冒号（vlan）。 */
+    {
+        size_t _i;
+        int _bad = 0;
+        if (strlen(lan_ifname) > 15)
+            _bad = 1;
+        for (_i = 0; !_bad && lan_ifname[_i]; _i++) {
+            char _c = lan_ifname[_i];
+            if ((_c >= 'a' && _c <= 'z') || (_c >= 'A' && _c <= 'Z') ||
+                (_c >= '0' && _c <= '9') || _c == '.' || _c == '-' ||
+                _c == '_' || _c == ':')
+                continue;
+            _bad = 1;
+        }
+        if (_bad) {
+            LOG_WARN("reject unsafe lan_ifname: %s\n", lan_ifname);
+            return fwx_gen_api_response_data(API_CODE_ERROR, NULL);
+        }
+    }
     
     if (strlen(lan_ifname) < 2 || strlen(lan_ifname) > 16) {
         LOG_ERROR("lan_ifname length invalid\n");

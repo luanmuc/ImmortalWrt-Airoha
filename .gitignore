@@ -9,3 +9,7 @@ mtd*.bin
 # 系统生成的杂物
 .DS_Store
 Thumbs.db
+
+# Python 字节码（py_compile / 脚本自检产生）
+__pycache__/
+*.pyc

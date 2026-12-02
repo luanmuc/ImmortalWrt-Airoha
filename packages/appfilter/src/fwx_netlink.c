@@ -60,7 +60,31 @@ void fwx_netlink_handler(struct uloop_fd *u, unsigned int ev)
         return;
     }
 
+    /*
+     * 原实现收到数据后直接按 nlmsghdr / fwx_nl_msg_hdr 解释 buf，既没有校验
+     * recvmsg 的返回长度是否够放下两级头部，也没有给数据补 NUL 结尾；
+     * 内核一旦发出短包或长度字段被写坏，这里会越界读，json_tokener_parse()
+     * 也会顺着未终止的字符串读到 buf 之外。
+     */
+    if (ret < (int)(sizeof(struct nlmsghdr) + sizeof(struct fwx_nl_msg_hdr)))
+    {
+        printf("netlink msg too short: %d\n", ret);
+        return;
+    }
+    if (ret >= (int)sizeof(buf))
+    {
+        printf("netlink msg too large: %d\n", ret);
+        return;
+    }
+    buf[ret] = '\0';
+
     h = (struct nlmsghdr *)buf;
+    if (h->nlmsg_len < sizeof(struct nlmsghdr) || h->nlmsg_len > (unsigned int)ret)
+    {
+        printf("bad nlmsg_len: %u (recv %d)\n", h->nlmsg_len, ret);
+        return;
+    }
+
     char *kmsg = (char *)NLMSG_DATA(h);
     struct fwx_nl_msg_hdr *af_hdr = (struct fwx_nl_msg_hdr *)kmsg;
     if (af_hdr->magic != 0xa0b0c0d0)
@@ -69,9 +93,10 @@ void fwx_netlink_handler(struct uloop_fd *u, unsigned int ev)
         return;
     }
 
-    if (af_hdr->len <= 0 || af_hdr->len >= MAX_FWX_NETLINK_MSG_LEN)
+    if (af_hdr->len <= 0 ||
+        af_hdr->len > ret - (int)sizeof(struct nlmsghdr) - (int)sizeof(struct fwx_nl_msg_hdr))
     {
-        printf("data len error\n");
+        printf("data len error: %d (recv %d)\n", af_hdr->len, ret);
         return;
     }
 
@@ -314,7 +339,9 @@ int fwx_nl_send_msg_to_kernel(int fd, void *msg, int len)
 
     ret = sendto(fd, nlh, nlh->nlmsg_len, 0, (struct sockaddr *)&daddr, sizeof(struct sockaddr_nl));
 	free(nlh);
-    if (!ret)
+    /* sendto 返回实际发送字节数或 -1；原写法 if (!ret) 只在"发了 0 字节"时
+     * 才报错，真正的失败（-1）被当成成功吞掉，内核侧收不到特征库更新。 */
+    if (ret < 0)
     {
         perror("sendto error\n");
         return -1;

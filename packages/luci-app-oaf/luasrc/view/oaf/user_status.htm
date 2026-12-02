@@ -695,7 +695,7 @@
 						if (current_url !== "--" && current_url.length > 20) {
 							display_url = current_url.substring(0, 20) + "...";
 						}
-						$tr.append(`<td class="td user-col-url"><span title="${current_url}">${display_url}</span></td>`);
+						$tr.append(`<td class="td user-col-url"><span title="${escapeHtml(current_url)}">${escapeHtml(display_url)}</span></td>`);
 						var pcStatusKey = applyWhitelistPcStatus(user_list[i].pc_status_key || user_list[i].pc_status, user_list[i]);
 						var pcStatus = formatPcStatus(pcStatusKey);
 						var pcStatusHtml = '<span>' + escapeHtml(pcStatus) + '</span>';

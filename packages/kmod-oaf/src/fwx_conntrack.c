@@ -159,16 +159,24 @@ void af_conn_clean_timeout(void)
 struct af_conn_iter_state
 {
     unsigned int bucket;
+    int index;
 };
 
 
 static void *af_conn_seq_start(struct seq_file *s, loff_t *pos)
 {
+    struct af_conn_iter_state *st = s->private;
+
+    /* 遍历期间每个节点都受 af_conn_lock 保护；否则与每秒一次的
+     * af_conn_clean_timeout() 的 kfree 竞争，cat /proc/net/af_conn 即 UAF。 */
+    spin_lock_bh(&af_conn_lock);
+
     if (*pos == 0)
     {
+        st->index = 0;
         return SEQ_START_TOKEN;
     }
-    struct af_conn_iter_state *st = s->private;
+
     while (st->bucket < AF_CONN_HASH_SIZE){
         if (!hlist_empty(&(af_conn_table[st->bucket])))
         {
@@ -176,6 +184,8 @@ static void *af_conn_seq_start(struct seq_file *s, loff_t *pos)
         }
         st->bucket++;
     }
+    /* start() 返回 NULL 时内核不会调 stop()，必须在这里放锁。 */
+    spin_unlock_bh(&af_conn_lock);
     return NULL;
 }
 
@@ -194,29 +204,52 @@ static void *af_conn_seq_next(struct seq_file *s, void *v, loff_t *pos)
 
 static void af_conn_seq_stop(struct seq_file *s, void *v)
 {
+    /* seq_file 只对 start() 的非 NULL 返回值调用 stop()，与 start() 的加锁一一对应。 */
+    spin_unlock_bh(&af_conn_lock);
 }
 
 static int af_conn_seq_show(struct seq_file *s, void *v)
 {
+    struct af_conn_iter_state *st = s->private;
     unsigned char src_ip_str[32] = {0};
     unsigned char dst_ip_str[32] = {0};
-    static int index = 0;
     af_conn_t *node = (af_conn_t *)v;
+    u32 src_ip, dst_ip, app_id, total_pkts;
+    u16 sport, dport;
+    u8 proto, drop;
+    unsigned long last_jiffies;
+    int index;
+
     if (v == SEQ_START_TOKEN)
     {
-        index = 0;
-        seq_printf(s, "%-4s %-20s %-20s %-12s %-12s %-12s %-12s %-12s %-12s %-12s\n", 
+        st->index = 0;
+        seq_printf(s, "%-4s %-20s %-20s %-12s %-12s %-12s %-12s %-12s %-12s %-12s\n",
         "Id", "src_ip", "dst_ip", "src_port", "dst_port", "protocol", "app_id", "drop", "inactive", "total_pkts");
         return 0;
     }
 
-    index++;
-    sprintf(src_ip_str, "%pI4", &node->src_ip);
-    sprintf(dst_ip_str, "%pI4", &node->dst_ip);
-    u_int32_t inactive_time = jiffies - node->last_jiffies;
+    /* 先在锁内拷出字段，seq_printf 放到锁外，避免在原子上下文里睡眠。 */
+    src_ip = node->src_ip;
+    dst_ip = node->dst_ip;
+    sport = node->src_port;
+    dport = node->dst_port;
+    proto = node->protocol;
+    app_id = node->app_id;
+    drop = node->drop;
+    last_jiffies = node->last_jiffies;
+    total_pkts = node->total_pkts;
+    index = ++st->index;
+    spin_unlock_bh(&af_conn_lock);
+
+    sprintf(src_ip_str, "%pI4", &src_ip);
+    sprintf(dst_ip_str, "%pI4", &dst_ip);
+    u_int32_t inactive_time = jiffies - last_jiffies;
 
     seq_printf(s, "%-4d %-20s %-20s %-12d %-12d %-12d %-12d %-12d %-12d %-12d\n", index, src_ip_str, dst_ip_str,
-               node->src_port, node->dst_port, node->protocol, node->app_id, node->drop, inactive_time, node->total_pkts);
+               sport, dport, proto, app_id, drop, inactive_time, total_pkts);
+
+    /* stop() 还会再解一次锁，这里先把锁补回来。 */
+    spin_lock_bh(&af_conn_lock);
     return 0;
 }
 static const struct seq_operations af_conn_seq_ops = {

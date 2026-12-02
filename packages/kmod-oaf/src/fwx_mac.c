@@ -31,7 +31,9 @@ void fwx_add_mac_node(mac_config_t *config, const unsigned char *mac) {
     struct mac_node *new_node;
     int hash = mac_hash(mac);
 
-    new_node = kmalloc(sizeof(struct mac_node), GFP_KERNEL);
+    /* 五个调用点全部位于 write_lock_bh 保护的临界区内，不能用可能睡眠的
+     * GFP_KERNEL，否则触发 "sleeping function called from invalid context"。 */
+    new_node = kmalloc(sizeof(struct mac_node), GFP_ATOMIC);
     if (!new_node) {
         pr_err("Memory allocation failed\n");
         return;

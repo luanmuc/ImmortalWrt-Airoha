@@ -76,14 +76,18 @@ static RE* compile(char *regexp)
 					tmp->nccl = 0;
 					tmp->ccl = getmem(11);
 					creat_list(tmp->ccl, '0','9');
-					tmp->ccl[11] = '\0';
+					/* getmem(11) 只给了 0..10 十个可用字节 + 一个终止位，
+					 * 写 [11] 会破坏相邻 slab 对象的元数据。 */
+					tmp->ccl[10] = '\0';
 				}else if(*regexp == 'D')
 				{
 					tmp->type = LIST;
 					tmp->nccl = 1;
 					tmp->ccl = getmem(11);
 					creat_list(tmp->ccl, '0','9');
-					tmp->ccl[11] = '\0';
+					/* getmem(11) 只给了 0..10 十个可用字节 + 一个终止位，
+					 * 写 [11] 会破坏相邻 slab 对象的元数据。 */
+					tmp->ccl[10] = '\0';
 				}else
 				{
 					tmp->type = CHAR;

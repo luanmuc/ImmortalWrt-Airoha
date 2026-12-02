@@ -5,6 +5,7 @@
 #ifndef __AF_CLIENT_H__
 #define __AF_CLIENT_H__
 #include "fwx.h"
+#include <linux/refcount.h>
 struct cJSON;
 
 extern rwlock_t af_client_lock;
@@ -79,6 +80,7 @@ typedef struct visiting_info{
 typedef struct af_client_info
 {
 	struct list_head hlist;
+	refcount_t refcnt;            /* 生命周期引用计数：链表持有 1 份，跨锁使用者各持 1 份 */
 	unsigned char mac[MAC_ADDR_LEN];
 	unsigned int ip;
 	struct in6_addr ipv6;
@@ -105,6 +107,9 @@ typedef struct af_client_info
 int af_client_init(void);
 
 void af_client_exit(void);
+void af_client_get(af_client_info_t *client);
+void af_client_put(af_client_info_t *client);
+
 af_client_info_t *find_af_client_by_ip(unsigned int ip);
 af_client_info_t *find_af_client_by_ipv6(struct in6_addr *addr);
 

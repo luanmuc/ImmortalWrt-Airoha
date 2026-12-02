@@ -168,12 +168,18 @@ int fwx_uci_get_list_value(struct uci_context *ctx, char *key, char *output, int
 			if (UCI_TYPE_LIST == ptr.o->type){
 				memset(output, 0x0, out_len);
 				uci_foreach_element(&ptr.o->v.list, e) {
-					len = strlen(output);
-					if (sep){
-						strncat(output + len, delimt, out_len);
-					}
-					len = strlen(output);
-					sprintf(output + len, "%s", e->name);
+					/* 原写法 strncat(output+len, delimt, out_len) 的第三个
+					 * 参数是"最多追加多少字节"，传 out_len 等于不设限；
+					 * 随后的 sprintf(output+len, "%s", ...) 更是完全没有
+					 * 边界。列表项一多就写穿调用方缓冲区。 */
+					size_t cur = strlen(output);
+					size_t dlen = sep ? strlen(delimt) : 0;
+					size_t nlen = strlen(e->name);
+					if (cur + dlen + nlen >= (size_t)out_len)
+						break;
+					if (sep)
+						memcpy(output + cur, delimt, dlen);
+					memcpy(output + cur + dlen, e->name, nlen + 1);
 					sep = 1;
 				}
 				ret = 0;

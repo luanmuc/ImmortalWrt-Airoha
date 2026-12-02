@@ -52,7 +52,11 @@ int get_iface_status(char *ifname, iface_status_t *status){
        struct json_object *addr_obj = json_object_object_get(ipv4_addr_obj, "address");
        struct json_object *mask_obj = json_object_object_get(ipv4_addr_obj, "mask");
        if (addr_obj && mask_obj){
-           strcpy(status->ip, json_object_get_string(addr_obj));
+           /* json_object_get_string 在类型为 null 时返回 NULL，
+            * 直接 strcpy 会段错误。 */
+           const char *ip_s = json_object_get_string(addr_obj);
+           if (ip_s)
+               snprintf(status->ip, sizeof(status->ip), "%s", ip_s);
            char *mask_str = cidr2str(json_object_get_int(mask_obj));
             if (mask_str) 
            strcpy(status->mask, mask_str);
@@ -67,20 +71,26 @@ int get_iface_status(char *ifname, iface_status_t *status){
        struct json_object *route_obj = json_object_array_get_idx(route_array, 0); 
        struct json_object *nexhop_obj = json_object_object_get(route_obj, "nexthop");
        if (nexhop_obj){
-           strcpy(status->gateway, json_object_get_string(nexhop_obj));
+           const char *gw_s = json_object_get_string(nexhop_obj);
+           if (gw_s)
+               snprintf(status->gateway, sizeof(status->gateway), "%s", gw_s);
        }
     }   
 
     if (dns_server_array && json_object_array_length(dns_server_array) > 0){ 
        struct json_object *dns1_obj = json_object_array_get_idx(dns_server_array, 0); 
        if (dns1_obj){
-           strcpy(status->dns1, json_object_get_string(dns1_obj));
+           const char *d1_s = json_object_get_string(dns1_obj);
+           if (d1_s)
+               snprintf(status->dns1, sizeof(status->dns1), "%s", d1_s);
        }
     }   
     if (dns_server_array && json_object_array_length(dns_server_array)  > 1){ 
        struct json_object *dns2_obj = json_object_array_get_idx(dns_server_array, 1); 
        if (dns2_obj){
-           strcpy(status->dns2, json_object_get_string(dns2_obj));
+           const char *d2_s = json_object_get_string(dns2_obj);
+           if (d2_s)
+               snprintf(status->dns2, sizeof(status->dns2), "%s", d2_s);
        }
     }
 
