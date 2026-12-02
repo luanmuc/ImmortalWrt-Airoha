@@ -1,0 +1,19 @@
+## AdGuardHome 主配置（构建仓 files/ 覆盖，优先级高于包内默认值）
+##
+## redirect 取值说明：
+##   none             不接管，AdGuardHome 自己监听哪个端口就只在哪个端口服务
+##   redirect         用 nft 把 53 劫到 AdGuardHome（客户端 IP 真实，但要处理 WAN 例外）
+##   dnsmasq-upstream dnsmasq 继续听 53，上游指向 AdGuardHome；.lan 与 DHCP 主机名解析不丢
+##   exchange         两者交换端口
+##
+## 这里用 dnsmasq-upstream：最不容易把内网解析弄坏，代价是 AdGuardHome 日志里
+## 客户端 IP 会显示成 127.0.0.1（查询都从 dnsmasq 转发过来）。
+config AdGuardHome 'AdGuardHome'
+	option enabled '1'
+	option httpport '3000'
+	option redirect 'dnsmasq-upstream'
+	option configpath '/etc/AdGuardHome.yaml'
+	option workdir '/etc/AdGuardHome'
+	option logfile '/tmp/AdGuardHome.log'
+	option verbose '0'
+	option binpath '/usr/bin/AdGuardHome'

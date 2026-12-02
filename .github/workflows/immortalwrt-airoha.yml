@@ -659,6 +659,27 @@ jobs:
           echo EXTRANOTEEOF
         } >> $GITHUB_ENV
 
+    - name: Apply Build Files(应用构建仓 files/ 覆盖)
+      # 构建仓 files/ 会被合并进源码树 files/。打包阶段 include/rootfs.mk 的
+      # prepare_rootfs 第一步就是 file_copy($(TOPDIR)/files → 镜像)，且发生在
+      # 所有包安装之后，所以这里的文件优先级最高，能盖掉包自带的默认配置。
+      # 目前用来预置 AdGuardHome，让它装上就能用、不弹首次启动向导。
+      # 必须排在下面两个「隐藏菜单」步骤之前：那两个也往 files/ 写字，
+      # 先合并我们的，再让它们覆盖各自的目标文件，互不干扰。
+      run: |
+        if [ ! -d "$GITHUB_WORKSPACE/files" ]; then
+          echo "构建仓没有 files/ 目录，跳过"
+          exit 0
+        fi
+        mkdir -p "$OPENWRT_PATH/files"
+        cp -r "$GITHUB_WORKSPACE/files/." "$OPENWRT_PATH/files/"
+        if [ -d "$OPENWRT_PATH/files/etc/uci-defaults" ]; then
+          chmod +x "$OPENWRT_PATH"/files/etc/uci-defaults/* 2>/dev/null || true
+        fi
+        echo "::group::已合并到源码树的 files/"
+        ( cd "$OPENWRT_PATH/files" && find . -type f -printf '  %M  %s  %p\n' | sort -k4 )
+        echo "::endgroup::"
+
     - name: Hide Argon Config Menu(隐藏 Argon 配置菜单)
       # luci-theme-argon 用 PKG_PROVIDES 声明自己就是 luci-app-argon-config，
       # 没有独立包能禁。但 /usr/share/luci/menu.d 下的 json 是按文件路径合并的：
