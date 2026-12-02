@@ -382,6 +382,14 @@ jobs:
         VERSION_INFO=$(git show -s --date=short --format="提交: %an<br/>时间: %cd<br/>内容: %s<br/>hash: %H")
         echo "VERSION_INFO=$VERSION_INFO" >> $GITHUB_ENV
 
+    - name: Disable GDB Toolchain(关闭工具链 GDB)
+      # CONFIG_GDB 在 TOOLCHAINOPTS 未开时是隐藏符号，.config 里的
+      # "is not set" 会被 make defconfig 忽略，默认 y 仍会编 gdb。
+      # 改源码默认值才是真正关闭；每轮省约 64 秒。
+      run: |
+        cd "$OPENWRT_PATH"
+        python3 "$GITHUB_WORKSPACE/scripts/patch-gdb-off.py" toolchain/Config.in
+
     - name: Patch DRAM Size(设置内存上限)
       if: env.DRAM_SIZE != ''
       run: |
@@ -819,6 +827,11 @@ jobs:
                if re.search(r"^CONFIG_PACKAGE_%s=[ym]$" % re.escape(n), cfg, re.M)]
         if bad:
             print("::error::不应进入固件的包仍被选中：" + " ".join(bad))
+            sys.exit(1)
+        # GDB 只是主机侧工具链调试器，固件不依赖；关闭后每轮省约 64 秒。
+        # 它是隐藏 default y 符号，必须确认 patch 后 make defconfig 真没把它打开。
+        if re.search(r"^CONFIG_GDB=y$", cfg, re.M):
+            print("::error::CONFIG_GDB 仍为 y，工具链 GDB 关闭失败")
             sys.exit(1)
         print("关键包检查通过: " + " ".join(required))
         PY
