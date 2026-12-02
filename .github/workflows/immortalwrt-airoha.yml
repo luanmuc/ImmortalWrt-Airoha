@@ -161,6 +161,30 @@ jobs:
         echo "--------------------------硬盘信息--------------------------"
         echo "硬盘数量：$(ls /dev/sd* | grep -v [1-9] | wc -l)" && df -hT
 
+    - name: Prepare APT Cache(准备 APT 缓存)
+      # actions/cache 以 runner 身份读写，apt 以 root 写。先把目录交给 runner，
+      # 恢复进来后 apt 仍能以 root 读取；保存时 runner 也读得到。
+      run: |
+        sudo mkdir -p /var/cache/apt/archives /var/lib/apt/lists
+        sudo chown -R runner:runner /var/cache/apt/archives /var/lib/apt/lists
+        echo "RUNNER_IMAGE_VERSION=${ImageVersion:-unknown}" >> "$GITHUB_ENV"
+
+    - name: Restore APT Cache(恢复 APT 包缓存)
+      # 缓存键跟 runner 镜像版本绑定：镜像一更新，旧 .deb 版本对不上就自动换新键。
+      # 首次跑是空缓存（照旧慢），之后命中时 apt 直接用本地 .deb，不再重新下载。
+      # 缓存服务异常不能拖垮编译：退化成无缓存，照旧在线装。
+      id: apt-cache
+      continue-on-error: true
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          /var/cache/apt/archives
+          /var/lib/apt/lists
+        key: apt-debs-${{ runner.os }}-${{ env.RUNNER_IMAGE_VERSION }}-v1
+        restore-keys: |
+          apt-debs-${{ runner.os }}-${{ env.RUNNER_IMAGE_VERSION }}-
+          apt-debs-${{ runner.os }}-
+
     - name: Initialization Environment(初始化环境)
       env:
         DEBIAN_FRONTEND: noninteractive
@@ -173,17 +197,77 @@ jobs:
         sudo sh -c 'grep -q myip.ipip.net /etc/hosts || echo "0.0.0.0 myip.ipip.net" >> /etc/hosts'
         echo "已阻断 IP 归属检测，本步骤将使用官方 apt 源"
 
+        # GitHub 托管 runner 可能落在不同区域，镜像自带的 apt 源也不同：
+        # #28 在 eastus2 走 azure.archive.ubuntu.com，4.9 分钟；
+        # #30 在 us-west-2 走 us-west-2.ec2.archive.ubuntu.com，83.7 分钟。
+        # 固定某一个源同样有风险，所以装依赖前实测几个候选，选吞吐最高的；
+        # 全部失败就保留 runner 默认源，避免把 apt 直接弄挂。
+        CODENAME=$(. /etc/os-release; echo "$VERSION_CODENAME")
+        TEST_PATH="dists/${CODENAME}/main/binary-amd64/Packages.gz"
+        CANDIDATES="http://azure.archive.ubuntu.com/ubuntu http://archive.ubuntu.com/ubuntu https://mirrors.edge.kernel.org/ubuntu"
+        if [ -n "${Region:-}" ]; then
+          CANDIDATES="$CANDIDATES http://${Region}.ec2.archive.ubuntu.com/ubuntu"
+        fi
+        BEST=""
+        BEST_SPEED=0
+        for base in $CANDIDATES; do
+          # 只取前 2MB，避免测速本身变成负担；末尾 speed_download 单位是 B/s
+          speed=$(curl -fsL --connect-timeout 3 --max-time 8 -r 0-2097151 \
+            -o /dev/null -w '%{speed_download}' "$base/$TEST_PATH" 2>/dev/null || true)
+          speed=${speed%.*}
+          if [ -z "$speed" ]; then speed=0; fi
+          echo "镜像测速: $base -> $((speed / 1024)) KB/s"
+          if [ "$speed" -gt "$BEST_SPEED" ]; then
+            BEST_SPEED="$speed"
+            BEST="$base"
+          fi
+        done
+        if [ -n "$BEST" ]; then
+          echo "选用最快镜像: $BEST (${BEST_SPEED} B/s)"
+          sudo sh -c "grep -rlE 'https?://(azure\.archive\.ubuntu\.com|archive\.ubuntu\.com|security\.ubuntu\.com|[a-z0-9-]+\.ec2\.archive\.ubuntu\.com)/ubuntu' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null | xargs -r sed -i -E 's#https?://(azure\.archive\.ubuntu\.com|archive\.ubuntu\.com|security\.ubuntu\.com|[a-z0-9-]+\.ec2\.archive\.ubuntu\.com)/ubuntu#${BEST}#g'"
+        else
+          echo "::warning::所有候选镜像测速失败，保留 runner 默认源"
+        fi
+
         # 这里不加短超时。apt 在境外源的耗时波动极大：同一段逻辑实测
         # 5.5 分钟到 25 分钟以上都出现过，用 timeout 1500 卡死过一次整轮
         # （第 5 轮）。job 级的 timeout-minutes: 360 已经是兜底，不会再无限挂着。
-        sudo bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
+        #
+        # 下载到临时文件再执行：上游脚本最后有一句 apt clean -y，会把刚下好的
+        # .deb 全删掉，缓存永远存不上。只删这一行，其余不动；grep 断言防止
+        # 上游改写法后补丁静默失效。
+        curl -fsSL https://build-scripts.immortalwrt.org/init_build_environment.sh -o "$RUNNER_TEMP/init_build_environment.sh"
+        if grep -q '^[[:space:]]*apt clean -y' "$RUNNER_TEMP/init_build_environment.sh"; then
+          sed -i 's/^[[:space:]]*apt clean -y.*$/true # skipped: keep .deb for cache/' "$RUNNER_TEMP/init_build_environment.sh"
+        else
+          echo "::warning::上游脚本里没有 apt clean -y，跳过补丁（缓存可能存不到 .deb）"
+        fi
+        sudo bash "$RUNNER_TEMP/init_build_environment.sh"
         sudo -E apt -yqq install dos2unix
         sudo -E apt -yqq install libfuse-dev
         sudo -E apt -yqq autoremove --purge
         sudo -E apt -yqq autoclean
-        sudo -E apt -yqq clean
+        # 不要 apt clean：archives 要留给下一步存缓存
         sudo -E systemctl daemon-reload
         sudo timedatectl set-timezone "$TZ"
+
+    - name: Fix APT Cache Permissions(修正缓存目录权限)
+      # apt 以 root 新建的 partial/ 等子目录可能是 700，cache 打包时 runner 读不进去。
+      if: success()
+      run: |
+        sudo chmod -R a+rX /var/cache/apt/archives /var/lib/apt/lists
+
+    - name: Save APT Cache(保存 APT 包缓存)
+      # 首次（或镜像版本变化后）跑完把 .deb 存起来，下一轮直接命中。
+      # 保存失败只影响下一轮速度，不能让整轮编译失败。
+      if: success() && steps.apt-cache.outputs.cache-hit != 'true' && steps.apt-cache.outputs.cache-primary-key != ''
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          /var/cache/apt/archives
+          /var/lib/apt/lists
+        key: ${{ steps.apt-cache.outputs.cache-primary-key }}
 
     - name: Cleanup Disk(清理磁盘)
       run: |
