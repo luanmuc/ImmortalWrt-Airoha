@@ -7,5 +7,22 @@ packages/** text eol=lf
 scripts/** text eol=lf
 *.sh text eol=lf
 
+# 二进制文件禁止行尾转换 —— 必须放在上面 packages/** 规则之后，
+# gitattributes 是后匹配者优先，放前面会被 text 规则盖掉（PNG 会被 CRLF->LF 改坏）。
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg -text
+*.bin binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.gz binary
+*.xz binary
+*.zst binary
+
 # 补丁文件保持原样，任何转换都可能让它打不上
 *.patch -text
