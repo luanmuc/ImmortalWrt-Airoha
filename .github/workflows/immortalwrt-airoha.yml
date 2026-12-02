@@ -870,20 +870,20 @@ jobs:
           echo "status=success" >> $GITHUB_OUTPUT
           echo "COMPILE_STATUS=success" >> $GITHUB_ENV
           echo "::group::编译完成，日志尾部"
-          tail -25 "$LOG"
+          tail -60 "$LOG"
           echo "::endgroup::"
         else
           echo "status=failed" >> $GITHUB_OUTPUT
           echo "::error::并行编译失败，下面是错误行与上下文"
           echo "::group::错误摘要"
-          grep -nE '(^|[^A-Za-z])(Error [0-9]|error:|fatal error|undefined reference|\*\*\* \[)' "$LOG" | head -40 || true
+          grep -nE '(^|[^A-Za-z])(Error [0-9]|error:|fatal error|undefined reference|\*\*\* \[)' "$LOG" | head -100 || true
           echo "::endgroup::"
           echo "::group::日志尾部 200 行"
           tail -200 "$LOG"
           echo "::endgroup::"
-          echo "::group::单线程重试（V=sc，停在第一个出错的包）"
+          echo "::group::单线程重试（V=s，停在第一个出错的包）"
           # 并行竞争导致的偶发失败会就此编过；真错误停在第一个错处，日志完整
-          if (yes '' || true) | make -j1 V=sc >> "$LOG" 2>&1; then
+          if (yes '' || true) | make -j1 V=s >> "$LOG" 2>&1; then
             echo "::warning::单线程重试通过 —— 判定为并行竞争，按成功继续"
             echo "status=success" >> $GITHUB_OUTPUT
             echo "COMPILE_STATUS=success(单线程重试通过)" >> $GITHUB_ENV
@@ -894,7 +894,9 @@ jobs:
           fi
           echo "::endgroup::"
         fi
-        echo "编译耗时 $(( ($(date +%s) - $(cat /tmp/t_start)) / 60 )) 分钟"
+        # T0 是本步骤内的变量，直接用它；原先读 /tmp/t_start 但那个文件从未被创建，
+        # 这行每轮都在日志里抛 "syntax error: operand expected"
+        echo "编译耗时 $(( ($(date +%s) - T0) / 60 )) 分钟"
         echo "DATE=$(date +"%Y-%m-%d %H:%M:%S")" >> $GITHUB_ENV
         echo "FILE_DATE=$(date +"%Y.%m.%d")" >> $GITHUB_ENV
 
