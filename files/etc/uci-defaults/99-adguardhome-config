@@ -1,0 +1,21 @@
+#!/bin/sh
+# 固件里 AdGuardHome 的开箱配置。
+#
+# 包内 /etc/config/AdGuardHome（插件仓 luci-app-adguardhome-tk）已经给了
+# redirect=dnsmasq-upstream 的默认值，这里只补它没给的两件事：
+#   1) enabled=1        —— 服务默认开启
+#   2) init.d enable    —— 编译进固件时包的 postinst 会因为 IPKG_INSTROOT 非空
+#                          直接 exit，rc.d 链接不会被创建，必须自己补
+#
+# 不整份覆盖 /etc/config/AdGuardHome：file_copy 是整文件替换，写半份会把
+# configpath / binpath / wan_ifname 这些默认项一起抹掉。
+[ -f /etc/config/AdGuardHome ] || exit 0
+
+uci -q set AdGuardHome.AdGuardHome.enabled='1'
+# 兜底：万一包版本较旧、默认值还是 none，这里再压一次
+uci -q set AdGuardHome.AdGuardHome.redirect='dnsmasq-upstream'
+uci -q commit AdGuardHome
+
+/etc/init.d/AdGuardHome enable 2>/dev/null
+
+exit 0

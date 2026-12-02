@@ -1,5 +1,0 @@
-#!/bin/sh
-# 包安装不会自动 enable init 脚本，这里补上开机自启。
-# 服务本身 disabled 由 /etc/config/AdGuardHome 的 enabled 控制。
-/etc/init.d/AdGuardHome enable 2>/dev/null
-exit 0
