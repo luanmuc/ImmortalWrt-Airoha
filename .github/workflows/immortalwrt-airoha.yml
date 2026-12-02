@@ -200,11 +200,15 @@ jobs:
         remove-dotnet: 'true'
         remove-haskell: 'true'
         remove-codeql: 'true'
-        remove-swapfile: 'true'
         # 并行编译峰值吃内存，swap 给 4G 兜底，避免 OOM killer 打断 cc1plus
         swap-size-mb: 4096
         temp-reserve-mb: 100
-        root-reserve-mb: 1024
+        root-reserve-mb: 8192
+        # 关键：不设这一项时，它把腾出来的空间挂在 /mnt，
+        # 而编译实际发生在 /home/runner/work（根分区），腾出的空间一点没用到。
+        # 日志里 "running out of disk space. Free space left: 99 MB" 就是这么来的。
+        # 把它挂到工作区父目录，后面 checkout / build_dir / ccache 全落在大分区上。
+        build-mount-path: /home/runner/work
 
     - name: Parallel Jobs(按内存算并行度)
       id: jobs
