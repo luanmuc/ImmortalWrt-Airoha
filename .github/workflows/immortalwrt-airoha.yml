@@ -646,6 +646,11 @@ jobs:
         grep -q "^src-link loong " feeds.conf || \
           echo "src-link loong $GITHUB_WORKSPACE/packages" >> feeds.conf
         ./scripts/feeds update -a
+        # 上游 sing-box 的 SING_BOX_BUILD_NAIVE_OUTBOUND 是 def_bool y 的隐藏符号，
+        # .config 里的 is not set 会被 defconfig 重新按默认值打开，从而编 libcronet。
+        # 在 feeds install 前改 Makefile 默认值，才是真正关闭。
+        python3 "$GITHUB_WORKSPACE/scripts/patch-singbox-no-naive.py" \
+          "$OPENWRT_PATH/feeds/packages/net/sing-box/Makefile"
         ./scripts/feeds install -a
 
         # 去掉官方同名包：open-app-filter 提供 appfilter 与 oaf(kmod-oaf)，
@@ -790,13 +795,21 @@ jobs:
         required = [
             "luci-lib-xterm", "luci-lib-taskd",
             "luci-app-store", "luci-app-quickstart", "luci-app-homestyle",
-            "luci-app-adguardhome-tk",
+            "luci-app-adguardhome-tk", "luci-i18n-adguardhome-tk-zh-cn",
             "tar", "gzip", "xz-utils", "mount-utils",
         ]
         missing = [n for n in required
                    if not re.search(r"^CONFIG_PACKAGE_%s=[ym]$" % re.escape(n), cfg, re.M)]
         if missing:
             print("::error::关键包未进入 .config（插件仓依赖/扫描问题）：" + " ".join(missing))
+            sys.exit(1)
+        # 用户只用 V2/VMess/VLESS，不需要 NaiveProxy；libcronet 单包 80+ 分钟，
+        # 必须确认它没有因为上游隐藏符号的 def_bool y 被重新拉进来。
+        forbidden = ["libcronet", "luci-i18n-adguardhome-zh-cn"]
+        bad = [n for n in forbidden
+               if re.search(r"^CONFIG_PACKAGE_%s=[ym]$" % re.escape(n), cfg, re.M)]
+        if bad:
+            print("::error::不应进入固件的包仍被选中：" + " ".join(bad))
             sys.exit(1)
         print("关键包检查通过: " + " ".join(required))
         PY
