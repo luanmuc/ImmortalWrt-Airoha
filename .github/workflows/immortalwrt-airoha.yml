@@ -93,6 +93,18 @@ env:
   # 合计上限 8.4G，留 1.6G 缓冲；且 GitHub 统计的是压缩后体积，
   # 实际占用还会更小。设 7G 是天花板不是会占满，不会把 dl 挤掉。
   CCACHE_MAXSIZE: 4G
+  # 以下三条 rules.mk 里没有，只在 ccache 自己的文档和 WarpBuild 的指南里
+  # 才提到，而它们正是命中率卡在 39.3% 的另一半原因：
+  #  - COMPILERCHECK=content：按编译器二进制内容算哈希，默认的 mtime 方式
+  #    在 runner 镜像一变就全部失效
+  #  - NOHASHDIR=true：不把当前工作目录算进哈希。OpenWrt 每个包都在各自的
+  #    build_dir 子目录里编译，目录名还带目标架构，默认行为会让同一份源码
+  #    在不同路径下算出不同哈希
+  #  - SLOPPINESS=time_macros：源码里 __DATE__/__TIME__ 展开值每次编译都不同，
+  #    默认这些文件永远 miss。固件版本号来自 git 标签不来自这两个宏，放开是安全的
+  CCACHE_COMPILERCHECK: content
+  CCACHE_NOHASHDIR: "true"
+  CCACHE_SLOPPINESS: time_macros,pch_defines,include_file_mtime,random_seed
   # 并行度天花板。实际值由 Parallel Jobs 步骤按可用内存算出来
   JOBS_MAX: 8
   UPLOAD_BIN_DIR: false
