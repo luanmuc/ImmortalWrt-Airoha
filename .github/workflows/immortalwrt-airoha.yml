@@ -653,6 +653,15 @@ jobs:
           "$OPENWRT_PATH/feeds/packages/net/sing-box/Makefile"
         ./scripts/feeds install -a
 
+        # 官方 luci-app-adguardhome 与插件仓 tk 版同名。官方中文 i18n 是隐藏的
+        # default y，无法用 .config 的 is not set 关掉，会把 tk 中文包挤成 m。
+        # tk 版已 PROVIDES 同名 app，直接删官方目录，避免官方 i18n 抢包。
+        rm -rf package/feeds/luci/luci-app-adguardhome
+        if [ -e package/feeds/luci/luci-app-adguardhome ]; then
+          echo "::error::官方 luci-app-adguardhome 未删除，会与 tk 版中文包冲突"
+          exit 1
+        fi
+
         # 去掉官方同名包：open-app-filter 提供 appfilter 与 oaf(kmod-oaf)，
         # 与 packages/ 下的本地包重名。保留就会编出两套 apk 且官方版本更高。
         rm -rf package/feeds/packages/open-app-filter
