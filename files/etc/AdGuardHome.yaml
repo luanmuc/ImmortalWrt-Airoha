@@ -112,9 +112,13 @@ filters:
     name: anti-AD
     id: 1
   - enabled: true
-    url: https://adrules.top/adrules_domains.txt
-    name: AdRules
+    url: https://adrules.top/dns.txt
+    name: AdRules DNS
     id: 2
+  - enabled: true
+    url: https://gh-proxy.com/https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblockfilters.txt
+    name: Adblock Filters
+    id: 3
 whitelist_filters: []
 user_rules: []
 dhcp:
