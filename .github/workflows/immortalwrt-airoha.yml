@@ -2,7 +2,7 @@ name: ImmortalWrt-Airoha
 
 # 让 Actions 列表直接显示本次选了什么，省得点进去翻日志里的 env 块。
 # 必须写成一行：折叠标量会把缩进更深的续行当字面量，在 ${{ }} 中间插进换行。
-run-name: "XG-040G-MD · ${{ inputs.repo_branch || 'master-airoha' }} · ${{ inputs.dram_size == 'auto' && '自适应内存' || inputs.dram_size }} · ${{ inputs.device_variant }}${{ inputs.extra_packages != '' && ' · 有附加包' || '' }}${{ inputs.pkg_versions != '' && ' · 指定版本' || '' }}${{ inputs.release == 'prerelease' && ' · pre-release' || inputs.release == 'artifact' && ' · 不发布' || '' }}"
+run-name: "XG-040G-MD · ${{ github.event.inputs.repo_branch || 'master-airoha' }} · ${{ (github.event.inputs.dram_size || 'auto') == 'auto' && '自适应内存' || github.event.inputs.dram_size }} · ${{ github.event.inputs.device_variant || 'ubi' }}${{ github.event_name == 'schedule' && ' · 定时保缓存' || '' }}${{ github.event.inputs.extra_packages != '' && ' · 有附加包' || '' }}${{ github.event.inputs.pkg_versions != '' && ' · 指定版本' || '' }}${{ github.event.inputs.release == 'prerelease' && ' · pre-release' || github.event.inputs.release == 'artifact' && ' · 不发布' || '' }}"
 
 permissions:
   contents: write   # 发布 Release、更新选包索引
@@ -76,11 +76,15 @@ on:
         options:
           - full
           - minimal
+  schedule:
+    # 每 5 天 UTC 18:00（北京时间次日 02:00）跑一次“保缓存”构建：
+    # 只传 Artifact，不发布 Release、不更新选包页；最大间隔 6 天，避开 7 天缓存过期。
+    - cron: '0 18 */5 * *'
 
 env:
   INIT_MODE: ${{ github.event.inputs.init_mode || 'full' }}
-  DRAM_SIZE: ${{ github.event.inputs.dram_size }}
-  DEVICE_VARIANT: ${{ github.event.inputs.device_variant }}
+  DRAM_SIZE: ${{ github.event.inputs.dram_size || 'auto' }}
+  DEVICE_VARIANT: ${{ github.event.inputs.device_variant || 'ubi' }}
   EXTRA_PACKAGES: ${{ github.event.inputs.extra_packages }}
   PKG_VERSIONS: ${{ github.event.inputs.pkg_versions }}
   REPO_URL: https://github.com/luanmuc/immortalwrt.git
@@ -117,7 +121,7 @@ env:
   # 并行度天花板。实际值由 Parallel Jobs 步骤按可用内存算出来
   JOBS_MAX: 8
   UPLOAD_BIN_DIR: false
-  RELEASE_MODE: ${{ github.event.inputs.release || 'auto' }}
+  RELEASE_MODE: ${{ github.event_name == 'schedule' && 'artifact' || github.event.inputs.release || 'auto' }}
   TZ: Asia/Shanghai
 
 # 同一变体 + 同一分支只允许一个构建在跑。
@@ -125,7 +129,7 @@ env:
 # 同时抢同一族缓存 key，谁都没好处。cancel-in-progress 保持 false，
 # 免得新触发把正在跑的那一轮打死。
 concurrency:
-  group: build-${{ inputs.device_variant }}-${{ inputs.repo_branch || 'master-airoha' }}
+  group: build-${{ github.event.inputs.device_variant || 'ubi' }}-${{ github.event.inputs.repo_branch || 'master-airoha' }}
   cancel-in-progress: false
 
 jobs:
@@ -1982,7 +1986,8 @@ jobs:
 
 
     - name: Publish Pages Site(发布门户与选包页)
-      if: steps.compile.outputs.status == 'success'
+      # 只有正式发布才更新选包页；artifact / prerelease 构建不应改写默认索引。
+      if: steps.compile.outputs.status == 'success' && env.PUBLISH_RELEASE == 'true'
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
@@ -2059,9 +2064,9 @@ jobs:
         |---|---|
         | 运行 | ${{ github.server_url }}/$REPO/actions/runs/${{ github.run_id }} |
         | 提交 | \`$SHORT\` |
-        | 分支 | \`${{ inputs.repo_branch || 'master-airoha' }}\` |
-        | 变体 | \`${{ inputs.device_variant }}\` |
-        | 发布方式 | \`${{ inputs.release || 'auto' }}\` |
+        | 分支 | \`${{ env.REPO_BRANCH }}\` |
+        | 变体 | \`${{ env.DEVICE_VARIANT }}\` |
+        | 发布方式 | \`${{ env.RELEASE_MODE }}\` |
         | 触发人 | @${{ github.actor }} |
 
         日志全文在运行页面的 Artifacts 里（\`build-log-xg-040g-md\`），
