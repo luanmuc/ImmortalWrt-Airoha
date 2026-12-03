@@ -213,7 +213,7 @@ jobs:
         # 全部失败就保留 runner 默认源，避免把 apt 直接弄挂。
         CODENAME=$(. /etc/os-release; echo "$VERSION_CODENAME")
         TEST_PATH="dists/${CODENAME}/main/binary-amd64/Packages.gz"
-        CANDIDATES="http://azure.archive.ubuntu.com/ubuntu http://archive.ubuntu.com/ubuntu https://mirrors.edge.kernel.org/ubuntu"
+        CANDIDATES="http://azure.archive.ubuntu.com/ubuntu http://archive.ubuntu.com/ubuntu"
         if [ -n "${Region:-}" ]; then
           CANDIDATES="$CANDIDATES http://${Region}.ec2.archive.ubuntu.com/ubuntu"
         fi
@@ -238,13 +238,16 @@ jobs:
           echo "::warning::所有候选镜像测速失败，保留 runner 默认源"
         fi
 
+        # apt 默认下载超时很长：镜像测速只取前 2MB，后面限速/断流时
+        # 会静默卡几十分钟。20 秒没有数据就重试，最多 3 次，避免整轮被拖死。
+        APT_OPTS=(-o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=3)
         if [ "$INIT_MODE" = "minimal" ]; then
           echo "::notice::使用精简依赖列表（minimal）"
           # 参考 VIKINGYFY/OpenWRT-CI 的 Airoha 构建列表：只装编译链真正需要的，
           # 不装 texlive / openjdk / golang / nodejs / clang-23 这些大件。
           # --no-install-recommends 是关键，否则 apt 会把文档、Java 依赖又带回来。
-          sudo -E apt -yqq update
-          sudo -E apt -yqq install --no-install-recommends \
+          sudo -E apt -yqq "${APT_OPTS[@]}" update
+          sudo -E apt -yqq "${APT_OPTS[@]}" install --no-install-recommends \
             ack autoconf automake autopoint bc binutils bison build-essential bzip2 \
             ca-certificates ccache clang cmake cpio curl device-tree-compiler dos2unix \
             fakeroot fastjar file flex g++-multilib gawk gcc-multilib genisoimage gettext \
