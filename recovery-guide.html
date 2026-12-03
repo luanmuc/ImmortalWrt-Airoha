@@ -705,7 +705,7 @@ Handing out DHCP leases from 192.168.1.1</div>
     files.forEach(function(a){var r=role(a.name);h+='<a class="row" href="'+a.browser_download_url+'"><span class="role">'+r.k+'</span><span class="name">'+a.name+(r.h?'<span class="hint">'+r.h+'</span>':'')+'</span><span class="sz">'+fmt(a.size)+'</span></a>'});
     box.innerHTML=h}
   Array.prototype.forEach.call(seg.querySelectorAll("button"),function(b){b.onclick=function(){Array.prototype.forEach.call(seg.querySelectorAll("button"),function(x){x.setAttribute("aria-pressed",x===b)});model=b.getAttribute("data-m");render()}});
-  fetch(API,{headers:{"Accept":"application/vnd.github+json"}}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(l){cache=l;render()})
+  Promise.race([fetch(API,{headers:{"Accept":"application/vnd.github+json"}}),new Promise(function(_,rej){setTimeout(function(){rej(new Error("timeout"))},20000)})]).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(l){cache=l;render()})
     .catch(function(){box.innerHTML='<div class="err">没拉到文件列表，请到 <a href="https://github.com/luanmuc/ImmortalWrt-Airoha/releases" target="_blank" rel="noopener">Releases</a> 选标题以 <code>'+model+'-ubi-auto</code> 开头、正文写着目标分支 <code>master-airoha</code> 的那次，下载 <code>immortalwrt-</code> 开头的文件。</div>'});
 })();
 (function(){
@@ -902,8 +902,7 @@ Handing out DHCP leases from 192.168.1.1</div>
 </script>
 
 <script>
-try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(n).then(ok,ok)}else{var i=document.createElement('input');i.value=n;document.body.appendChild(i);i.select();try{document.execCommand('copy')}catch(e){}document.body.removeChild(i);ok()}}catch(e){ok()}}
-document.addEventListener('keydown',function(e){if(e.key==='Escape')closeReward();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&typeof closeReward==='function')closeReward();});
 (function(){
   if(!window.IntersectionObserver)return;
   var links={},here=document.querySelector('.rail .here');

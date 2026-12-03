@@ -241,13 +241,30 @@ function el(tag, cls, text) {
   return e;
 }
 
+/* 带超时的 fetch：源站不可达时不要让界面永远停在“加载中”。
+   超时按网络错误抛出，交给各调用点已有的 catch 分支处理。 */
+function fetchT(url, opts, ms) {
+  opts = opts || {};
+  if (typeof AbortController === "undefined") return fetch(url, opts);
+  var ctl = new AbortController();
+  var timer = setTimeout(function () { ctl.abort(); }, ms || 20000);
+  opts.signal = ctl.signal;
+  return fetch(url, opts).then(function (r) {
+    clearTimeout(timer);
+    return r;
+  }, function (e) {
+    clearTimeout(timer);
+    throw e;
+  });
+}
+
 /* ---------- 详情数据 ---------- */
 
 function loadDetail() {
   if (detailState === "loading" || detailState === "ready") return;
   detailState = "loading";
   render();
-  fetch("detail-" + branch + ".json", { cache: "no-cache" })
+  fetchT("detail-" + branch + ".json", { cache: "no-cache" })
     .then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
@@ -935,7 +952,7 @@ function loadOfficial(fallbackReason) {
   setStatus((fallbackReason ? fallbackReason + " " : "") + "正在从 immortalwrt 官方源取包名清单…",
             fallbackReason ? "warn" : null);
   Promise.all(FEEDS.map(function (f) {
-    return fetch(base + f + "/index.json", { cache: "no-cache" })
+    return fetchT(base + f + "/index.json", { cache: "no-cache" })
       .then(function (r) {
         if (!r.ok) throw new Error("HTTP " + r.status);
         return r.json();
@@ -968,7 +985,7 @@ function loadOfficial(fallbackReason) {
 
 function loadBuilt() {
   setStatus("加载 " + branch + " 的编译索引…");
-  fetch("packages-" + branch + ".json", { cache: "no-cache" })
+  fetchT("packages-" + branch + ".json", { cache: "no-cache" })
     .then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
