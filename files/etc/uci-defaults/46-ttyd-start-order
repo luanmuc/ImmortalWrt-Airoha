@@ -1,0 +1,27 @@
+#!/bin/sh
+# The files/ overlay replaces /etc/init.d/ttyd after the ttyd package has
+# already created its rc.d links from the upstream START=99. Rebuild those
+# links from the overridden START=51 so ttyd is attempted before the late
+# S99 services, not after them.
+#
+# Keep an explicitly disabled ttyd disabled. If any configured instance is
+# enabled (or has no explicit enable option), keep the service enabled.
+
+sections="$(uci -q show ttyd | sed -n 's/^ttyd\.\([^.]*\)=ttyd$/\1/p')"
+[ -n "$sections" ] || exit 1
+
+enabled=0
+for section in $sections; do
+	[ "$(uci -q get "ttyd.$section.enable")" != "0" ] && enabled=1
+done
+
+for link in /etc/rc.d/S??ttyd /etc/rc.d/K??ttyd; do
+	[ -L "$link" ] && rm -f "$link"
+done
+
+[ "$enabled" = "1" ] || exit 0
+
+ln -sf ../init.d/ttyd /etc/rc.d/S51ttyd
+ln -sf ../init.d/ttyd /etc/rc.d/K50ttyd
+
+exit 0
