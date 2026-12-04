@@ -135,7 +135,7 @@ luci-app-nginx-manager luci-app-samba4 -luci-app-openclash
 
 * Passwall 与 OpenClash **不要同时启用**，两者都会接管 nftables 规则链与 dnsmasq 配置
 * dnsmasq / SmartDNS / AdGuardHome 默认均监听 53 端口，刷机后需手动规划端口分配
-* 不在官方 feed 中的第三方插件，需在 workflow 的 `Install Feeds` 步骤前添加克隆步骤
+* 不在官方 feed 中的第三方插件，需在 workflow 的 `Install Feeds` 步骤前添加克隆步骤；目前 ddnsto、vantage 由 `scripts/sync-thirdparty.sh` 稀疏拉取到 `packages/`
 
 ## 指定软件包版本
 

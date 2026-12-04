@@ -29,6 +29,10 @@ SYSTOOLS_REPO_URL="${SYSTOOLS_REPO_URL:-https://github.com/luanmuc/luci-app-syst
 SYSTOOLS_REPO_REF="${SYSTOOLS_REPO_REF:-main}"
 ADGUARDHOME_FEED_URL="${ADGUARDHOME_FEED_URL:-https://github.com/luanmuc/openwrt-adguardhome.git}"
 ADGUARDHOME_FEED_REF="${ADGUARDHOME_FEED_REF:-main}"
+DDNSTO_REPO_URL="${DDNSTO_REPO_URL:-https://github.com/kenzok8/openwrt-packages.git}"
+DDNSTO_REPO_REF="${DDNSTO_REPO_REF:-master}"
+VANTAGE_REPO_URL="${VANTAGE_REPO_URL:-https://github.com/anothaDev/luci-theme-vantage.git}"
+VANTAGE_REPO_REF="${VANTAGE_REPO_REF:-main}"
 
 # 默认值与 workflow 的 workflow_dispatch 默认输入保持一致
 BRANCH="master-airoha"
@@ -77,6 +81,20 @@ sync_plugin_if_needed() {
         sync_plugin_package "$name" "$url" "$ref"
     else
         info "跳过插件 $name 更新（--no-update）"
+    fi
+}
+
+# 第三方多包仓库只稀疏拉取需要的子目录，避免把整仓带进 feeds 造成同名冲突。
+sync_thirdparty_if_needed() {
+    local marker="$REPO_ROOT/packages/luci-app-vantage"
+
+    if [ "$DO_UPDATE" = "1" ] || [ ! -d "$marker" ]; then
+        info "同步第三方插件：ddnsto、vantage"
+        DDNSTO_REPO_URL="$DDNSTO_REPO_URL" DDNSTO_REPO_REF="$DDNSTO_REPO_REF" \
+        VANTAGE_REPO_URL="$VANTAGE_REPO_URL" VANTAGE_REPO_REF="$VANTAGE_REPO_REF" \
+            "$REPO_ROOT/scripts/sync-thirdparty.sh" "$REPO_ROOT"
+    else
+        info "跳过第三方插件更新（--no-update）"
     fi
 }
 
@@ -384,11 +402,13 @@ fi
 sync_plugin_if_needed "luci-app-airoha-npu" "$NPU_REPO_URL" "$NPU_REPO_REF"
 sync_plugin_if_needed "luci-app-jianguoyun-backup" "$JIANGUOYUN_REPO_URL" "$JIANGUOYUN_REPO_REF"
 sync_plugin_if_needed "luci-app-systools" "$SYSTOOLS_REPO_URL" "$SYSTOOLS_REPO_REF"
+sync_thirdparty_if_needed
 
 # feeds.conf 优先于 feeds.conf.default，没有就先复制一份。
 #
 # 本仓库 packages/ 只保留说明文件；NPU、坚果云、工具箱由上面的
-# sync_plugin_package 拉取，再整体挂成 src-link feed。不引入第三方插件仓。
+# sync_plugin_package 拉取，ddnsto/vantage 由 sync-thirdparty.sh 稀疏拉取，
+# 再整体挂成 src-link feed。不引入完整第三方插件仓。
 if [ ! -f feeds.conf ]; then
     cp feeds.conf.default feeds.conf
 fi

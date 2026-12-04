@@ -682,6 +682,11 @@ jobs:
           echo DRAMNOTEEOF
         } >> $GITHUB_ENV
 
+    - name: Sync Third-party Packages(同步第三方插件)
+      run: |
+        chmod +x scripts/sync-thirdparty.sh
+        ./scripts/sync-thirdparty.sh "$GITHUB_WORKSPACE"
+
     - name: Install Feeds(安装feeds)
       run: |
         # luci.mk 装 root/ 用的是 `cp -pR`（include/luci.mk），-p 保留权限 ——

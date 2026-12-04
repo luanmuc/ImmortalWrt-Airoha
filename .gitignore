@@ -18,3 +18,8 @@ __pycache__/
 packages/luci-app-airoha-npu/
 packages/luci-app-jianguoyun-backup/
 packages/luci-app-systools/
+
+# 第三方插件按需稀疏拉取，同样不提交源码副本
+packages/ddnsto/
+packages/luci-app-ddnsto/
+packages/luci-app-vantage/
