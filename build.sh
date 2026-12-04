@@ -86,7 +86,7 @@ sync_plugin_if_needed() {
 
 # 第三方多包仓库只稀疏拉取需要的子目录，避免把整仓带进 feeds 造成同名冲突。
 sync_thirdparty_if_needed() {
-    local marker="$REPO_ROOT/packages/luci-app-vantage"
+    local marker="$REPO_ROOT/packages/luci-theme-vantage"
 
     if [ "$DO_UPDATE" = "1" ] || [ ! -d "$marker" ]; then
         info "同步第三方插件：ddnsto、vantage"
@@ -439,6 +439,17 @@ if [ "$DO_UPDATE" = "1" ] || [ ! -d package/feeds/loong ]; then
     fi
 else
     info "跳过 feeds 更新（--no-update）"
+fi
+
+# 构建仓 files/ 覆盖：与 CI 的 Apply Build Files 步骤保持一致。
+# 放在 feeds 安装之后、写入项目信息之前，打包阶段会以源码树 files/ 为准。
+if [ -d "$REPO_ROOT/files" ]; then
+    info "合并构建仓 files/ 覆盖"
+    mkdir -p "$SRC_DIR/files"
+    cp -a "$REPO_ROOT/files/." "$SRC_DIR/files/"
+    if [ -d "$SRC_DIR/files/etc/uci-defaults" ]; then
+        chmod +x "$SRC_DIR"/files/etc/uci-defaults/* 2>/dev/null || true
+    fi
 fi
 
 # 在默认 SSH banner 和 /usr/lib/os-release（procd 把 OPENWRT_RELEASE 报成

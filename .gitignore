@@ -23,3 +23,5 @@ packages/luci-app-systools/
 packages/ddnsto/
 packages/luci-app-ddnsto/
 packages/luci-app-vantage/
+packages/luci-app-vantage-traffic/
+packages/luci-theme-vantage/

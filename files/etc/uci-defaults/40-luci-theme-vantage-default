@@ -1,0 +1,8 @@
+#!/bin/sh
+# 构建仓默认主题：Vantage。
+# 主题包自带的 30_luci-theme-vantage 只在首次安装时切换；这里再显式落一次，
+# 保证新刷机、以及从旧固件升级后都默认进入 Vantage 主题。
+uci -q set luci.themes.Vantage=/luci-static/vantage
+uci -q set luci.main.mediaurlbase=/luci-static/vantage
+uci -q commit luci
+exit 0

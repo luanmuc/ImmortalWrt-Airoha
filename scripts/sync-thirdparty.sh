@@ -48,8 +48,10 @@ sync_sparse() {
 sync_sparse kenzok8 "$DDNSTO_REPO_URL" "$DDNSTO_REPO_REF" \
     ddnsto luci-app-ddnsto
 
-# Vantage：只取仪表盘应用；主题 luci-theme-vantage 不在本次范围内
+# Vantage：仪表盘 + 流量扩展 + 主题；APS 与 Tailscale 卡片不拉
 sync_sparse vantage "$VANTAGE_REPO_URL" "$VANTAGE_REPO_REF" \
-    luci-app-vantage
+    luci-app-vantage \
+    luci-app-vantage-traffic \
+    luci-theme-vantage
 
 echo "==> 第三方插件同步完成"

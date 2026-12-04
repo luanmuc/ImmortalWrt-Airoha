@@ -4,7 +4,7 @@
 
 ## 单包插件
 
-下面三个单包仓库由 `build.sh` 在编译前 clone/fetch 到 `packages/`，再由 `src-link loong` 挂成 feed：
+下面这些单包/子目录仓库由 `build.sh` 在编译前 clone/fetch 到 `packages/`，再由 `src-link loong` 挂成 feed：
 
 | 包 | 仓库 | 拉取路径 |
 | --- | --- | --- |
@@ -12,12 +12,12 @@
 | `luci-app-jianguoyun-backup` | <https://github.com/luanmuc/luci-app-jianguoyun-backup> | `packages/luci-app-jianguoyun-backup/` |
 | `luci-app-systools` | <https://github.com/luanmuc/luci-app-systools> | `packages/luci-app-systools/` |
 | `luci-app-ddnsto` + `ddnsto` | <https://github.com/kenzok8/openwrt-packages> | `packages/luci-app-ddnsto/`、`packages/ddnsto/` |
-| `luci-app-vantage` | <https://github.com/anothaDev/luci-theme-vantage> | `packages/luci-app-vantage/` |
+| `luci-app-vantage` 仪表盘/流量 + 主题 | <https://github.com/anothaDev/luci-theme-vantage> | `packages/luci-app-vantage*/`、`packages/luci-theme-vantage/` |
 
-其中 `luci-app-ddnsto`、`ddnsto`、`luci-app-vantage` 由 `scripts/sync-thirdparty.sh` 做稀疏拉取：只取需要的子目录，不把 kenzok8 整仓带进来，避免和官方 feed 的同名包冲突；这些目录同样不提交到构建仓。
+其中 `luci-app-ddnsto`、`ddnsto`、Vantage 仪表盘/主题及流量扩展由 `scripts/sync-thirdparty.sh` 做稀疏拉取：只取需要的子目录，不把上游整仓带进来（kenzok8 那边也避免和官方 feed 的同名包冲突）；这些目录同样不提交到构建仓。
 
 - 本地 `build.sh`：编译前 clone/fetch 到对应路径
-- CI：用 `actions/checkout` 拉取
+- CI：三个自维护单包用 `actions/checkout` 拉取；DDNSTO/Vantage 在 `Install Feeds` 前用 `scripts/sync-thirdparty.sh` 稀疏拉取
 - 更新方式：各仓库 `main` 更新后，下次编译自动使用最新提交；`--no-update` 时沿用当前副本
 - 实际使用的提交会打印在编译日志里
 
@@ -27,7 +27,7 @@
 src-link loong <构建仓绝对路径>/packages
 ```
 
-之后执行 `./scripts/feeds update -a && ./scripts/feeds install -a`，三个单包插件会随 `loong` feed 一起装上。
+之后执行 `./scripts/feeds update -a && ./scripts/feeds install -a`，上述单包插件会随 `loong` feed 一起装上。
 
 ## AdGuardHome
 
