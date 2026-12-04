@@ -1,5 +1,10 @@
 # `master-airoha` 迁移说明与验收清单
 
+> **历史文档（2026-12-04 更新）：** NPU 包已不再存放在构建仓，编译时从独立仓
+> `luanmuc/luci-app-airoha-npu` 拉取到 `packages/luci-app-airoha-npu`。下面提到的
+> “本地 `packages/` 副本”是当时的迁移方案，仅作历史记录；当前以 `packages/README.md`
+> 和 `build.sh` 为准。
+>
 > 这份文档记录 2026-09-04 那次整理做了什么、为什么这么做，以及编译出来之后要验哪些东西。
 > 写给两类读者：过一阵子回头看的自己，以及接手验收的下一个会话。
 >
@@ -117,8 +122,8 @@ f5caf3c  新增上游漂移检查
 
 | 路径 | 作用 |
 | --- | --- |
-| `packages/luci-app-airoha-npu/` | 出树的 luci 包，`src-link` 挂成名为 `loong` 的 feed |
-| `packages/README.md` | 来源说明（重要，见下） |
+| `packages/luci-app-airoha-npu/` | 历史方案：出树的 luci 包；当前改为编译时从独立仓拉取，见 `packages/README.md` |
+| `packages/README.md` | NPU 包来源与拉取方式说明 |
 | `upstream.lock` | 记录当前基线是哪个上游提交、预期的 U-Boot 与内核版本 |
 | `watch/common.list`<br>`watch/nokia-xg-040g-md.list` | 盯梢清单：本项目**依赖但没有修改**的上游路径 |
 | `scripts/check-drift.sh` | 四项漂移检查 |

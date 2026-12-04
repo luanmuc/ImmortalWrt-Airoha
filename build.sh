@@ -21,6 +21,9 @@ fi
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_URL="https://github.com/luanmuc/immortalwrt.git"
+NPU_REPO_URL="${NPU_REPO_URL:-https://github.com/luanmuc/luci-app-airoha-npu.git}"
+NPU_REPO_REF="${NPU_REPO_REF:-main}"
+NPU_PACKAGE_DIR="$REPO_ROOT/packages/luci-app-airoha-npu"
 
 # 默认值与 workflow 的 workflow_dispatch 默认输入保持一致
 BRANCH="master-airoha"
@@ -38,6 +41,27 @@ CONFIG_ONLY=0
 die() { echo "错误: $*" >&2; exit 1; }
 info() { echo -e "\033[1;32m==>\033[0m $*"; }
 warn() { echo -e "\033[1;33m警告:\033[0m $*" >&2; }
+
+# NPU 包不在构建仓里维护：每次更新编译时从独立仓库拉到 packages/，
+# 继续用原来的 src-link loong 挂载。--no-update 时保留已经拉下来的副本。
+sync_npu_package() {
+    local dir="$NPU_PACKAGE_DIR"
+
+    mkdir -p "$REPO_ROOT/packages"
+
+    if [ -d "$dir/.git" ]; then
+        info "更新 NPU 插件：$NPU_REPO_URL（$NPU_REPO_REF）"
+        git -C "$dir" fetch --depth 1 origin "$NPU_REPO_REF"
+        git -C "$dir" reset --hard FETCH_HEAD
+        git -C "$dir" clean -fdx
+    else
+        info "拉取 NPU 插件：$NPU_REPO_URL（$NPU_REPO_REF）"
+        rm -rf "$dir"
+        git clone --depth 1 --branch "$NPU_REPO_REF" "$NPU_REPO_URL" "$dir"
+    fi
+
+    info "NPU 插件提交：$(git -C "$dir" rev-parse --short HEAD)"
+}
 
 # 分阶段计时。首次编译一两个小时，事后想知道时间花在哪一段（下载慢还是编译慢），
 # 光有总耗时不够用，所以每段单独记一笔。
@@ -339,10 +363,17 @@ fi
 
 # ---------------------------------------------------------------- feeds
 
+# NPU 包从独立仓库拉取，不随构建仓提交；--no-update 时沿用当前副本。
+if [ "$DO_UPDATE" = "1" ] || [ ! -d "$NPU_PACKAGE_DIR" ]; then
+    sync_npu_package
+else
+    info "跳过 NPU 插件更新（--no-update）"
+fi
+
 # feeds.conf 优先于 feeds.conf.default，没有就先复制一份。
 #
-# 本仓库 packages/ 只放本地包（当前是 luci-app-airoha-npu），用 src-link
-# 挂成 feed。不引入第三方插件仓，也不改官方 feed 的包。
+# 本仓库 packages/ 只保留说明文件；NPU 包由上面的 sync_npu_package 拉取，
+# 再整体挂成 src-link feed。不引入第三方插件仓。
 if [ ! -f feeds.conf ]; then
     cp feeds.conf.default feeds.conf
 fi

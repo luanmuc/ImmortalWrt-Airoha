@@ -52,7 +52,7 @@
 | [luanmuc/immortalwrt](https://github.com/luanmuc/immortalwrt) | 源码树，编译在这里跑。**补丁已内置在分支中** | 编完约 30 GB |
 | 本仓库 | 只提供 `config/*.config` | clone 后 10 MB |
 
-本仓库其余内容编译都用不到：`docs/`、`selector/`、`portal/`、`guide/`、`img/` 与编译无关。`packages/` 会被挂成 `src-link` feed（`luci-app-airoha-npu` 在里面），`watch/`、`golden/`、`upstream.lock` 只给[漂移检查](upstream-drift.md)用。`config/pkg-versions.txt` 目前没有任何有效行，workflow 里「覆盖软件包版本」那一步整个可以跳过。
+本仓库其余内容编译都用不到：`docs/`、`selector/`、`portal/`、`guide/`、`img/` 与编译无关。`packages/` 只保留说明、不存 NPU 源码；编译前 `build.sh` 会把 `luanmuc/luci-app-airoha-npu` 拉到 `packages/luci-app-airoha-npu`，再把整个 `packages/` 挂成 `src-link` feed。`watch/`、`golden/`、`upstream.lock` 只给[漂移检查](upstream-drift.md)用。`config/pkg-versions.txt` 目前没有任何有效行，workflow 里「覆盖软件包版本」那一步整个可以跳过。
 
 推荐 clone 本仓库而不是只拷一个 `.config`：配置会随项目更新，`git pull` 就能同步，只拷文件很容易编出一份和 CI 不一致的固件却不自知。
 

@@ -13,3 +13,6 @@ Thumbs.db
 # Python 字节码（py_compile / 脚本自检产生）
 __pycache__/
 *.pyc
+
+# NPU 插件在编译时从独立仓库拉取，不提交到构建仓
+packages/luci-app-airoha-npu/

@@ -377,6 +377,14 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v7
 
+    - name: Checkout NPU Package(拉取 NPU 插件)
+      uses: actions/checkout@v7
+      with:
+        repository: luanmuc/luci-app-airoha-npu
+        ref: main
+        path: packages/luci-app-airoha-npu
+        fetch-depth: 1
+
     - name: Clone Source Code(克隆源代码)
       run: |
         df -hT $GITHUB_WORKSPACE
@@ -679,6 +687,7 @@ jobs:
           exit 1
         fi
 
+        echo "NPU 插件提交: $(git -C "$GITHUB_WORKSPACE/packages/luci-app-airoha-npu" rev-parse --short HEAD)"
         cd $OPENWRT_PATH
         [ -f feeds.conf ] || cp feeds.conf.default feeds.conf
         grep -q "^src-link loong " feeds.conf || \

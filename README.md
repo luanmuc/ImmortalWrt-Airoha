@@ -44,7 +44,7 @@ Nokia XG-040G-MD、Nokia XG-040G-MF、Nokia XG-140G-MD、Nokia XG-140G-MF、Noki
 
 ## 自己编译
 
-本仓库只放编译配置、自带软件包、网页与 CI；固件源码在 [luanmuc/immortalwrt](https://github.com/luanmuc/immortalwrt) 的 `master-airoha` 分支（immortalwrt `master`，内核 6.18），机型支持和 U-Boot 补丁都在源码树里。
+本仓库只放编译配置、CI、网页和选包工具；NPU 插件在编译时从独立仓库拉取。固件源码在 [luanmuc/immortalwrt](https://github.com/luanmuc/immortalwrt) 的 `master-airoha` 分支（immortalwrt `master`，内核 6.18），机型支持和 U-Boot 补丁都在源码树里。
 
 1. Fork 本仓库，在 Actions 页面启用 workflow。
 2. `Actions → ImmortalWrt-Airoha → Run workflow`，机型默认 `all`（并行编全部），也可单选 `xg-040g-md` / `xg-040g-mf` / `xg-040g-tf` / `zn504xg-d` / `hg5382a`。再选变体。内存容量默认[自适应](docs/variants.md#内存容量)，不用管。

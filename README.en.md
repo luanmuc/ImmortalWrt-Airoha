@@ -45,7 +45,7 @@ Partition map and flash method: [Device variants](docs/variants.md).
 
 ## Build it yourself
 
-This repo holds the build configs, bundled packages, web pages, and CI. Firmware source is the `master-airoha` branch of [luanmuc/immortalwrt](https://github.com/luanmuc/immortalwrt) (immortalwrt `master`, kernel 6.18). Device support and the U-Boot patches live in that tree.
+This repo holds the build configs, CI, web pages, and package picker; the NPU package is pulled from its own repository at build time. Firmware source is the `master-airoha` branch of [luanmuc/immortalwrt](https://github.com/luanmuc/immortalwrt) (immortalwrt `master`, kernel 6.18). Device support and the U-Boot patches live in that tree.
 
 1. Fork this repo and enable Actions.
 2. `Actions → ImmortalWrt-Airoha → Run workflow`. The model defaults to `all` (every model in parallel). A single model is `xg-040g-md` / `xg-040g-mf` / `xg-040g-tf` / `zn504xg-d` / `hg5382a`. Then pick a variant. Memory size defaults to [auto](docs/variants.md#内存容量). Leave it.
