@@ -1,0 +1,20 @@
+#!/bin/sh
+# HomeProxy 默认订阅。只在用户还没有配置订阅 URL 时写入，避免升级覆盖
+# 自己后来换的链接；首次仍需在 LuCI 里点一次“更新订阅”。
+[ -x /etc/init.d/homeproxy ] || exit 0
+uci -q get homeproxy.subscription >/dev/null 2>&1 || exit 0
+
+if [ -z "$(uci -q get homeproxy.subscription.subscription_url)" ]; then
+	uci -q add_list homeproxy.subscription.subscription_url='https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub'
+fi
+
+# 每天 04:00 自动更新订阅；免费节点变化快，建议保留。
+uci -q set homeproxy.subscription.auto_update='1'
+uci -q set homeproxy.subscription.auto_update_time='4'
+
+# 订阅导入后自动把所有节点加入 URLTest，按延迟自动选路。
+if [ -z "$(uci -q get homeproxy.config.auto_urltest)" ]; then
+	uci -q set homeproxy.config.auto_urltest='1'
+fi
+uci -q commit homeproxy
+exit 0

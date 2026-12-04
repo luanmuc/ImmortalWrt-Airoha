@@ -1,0 +1,10 @@
+#!/bin/sh
+# HomeProxy 只作为 AGH 的可选上游：保留 5333 DNS 和 sing-box，
+# 但不再改 dnsmasq、不再用 nft 抢 53。升级保留旧配置时补一次。
+[ -x /etc/init.d/homeproxy ] || exit 0
+uci -q get homeproxy.infra >/dev/null 2>&1 || exit 0
+
+uci -q set homeproxy.infra.dns_redirect='0'
+uci -q set homeproxy.infra.dnsmasq_redirect='0'
+uci -q commit homeproxy
+exit 0

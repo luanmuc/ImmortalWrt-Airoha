@@ -1,0 +1,23 @@
+config AdGuardHome 'AdGuardHome'
+	# AGH 作为唯一 DNS 入口：dnsmasq 继续监听 53，AGH 用 3053 做上游。
+	# HomeProxy 只作为 AGH 的可选上游（127.0.0.1:5333），不再改 dnsmasq。
+	option enabled '1'
+	option httpport '3000'
+	option redirect 'dnsmasq-upstream'
+	option configpath '/etc/AdGuardHome.yaml'
+	option workdir '/tmp/AdGuardHome'
+	option logfile '/tmp/AdGuardHome.log'
+	option verbose '0'
+	option binpath '/usr/bin/AdGuardHome'
+	list wan_ifname 'wan'
+
+	# 定时自动备份核心与配置，间隔单位是天（1-31）
+	option backup_enabled '0'
+	option backup_interval '7'
+
+	# 过滤规则由 AdGuardHome 自己按 filters_update_interval 更新。
+	# 这里保留同一组 URL，方便在 LuCI 里看清默认订阅；不启用 TK 的二次改写。
+	option filter_sync '0'
+	list filter_url 'https://anti-ad.net/easylist.txt|anti-AD'
+	list filter_url 'https://adrules.top/dns.txt|AdRules DNS'
+	list filter_url 'https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt|AdGuard DNS filter'

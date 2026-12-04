@@ -1,0 +1,10 @@
+config watchcat
+	# Disabled by default: the service is installed, but no watchdog runs
+	# until the user explicitly enables it in LuCI.
+	option enabled '0'
+	option period '10m'
+	option mode 'restart_iface'
+	option pinghosts '223.5.5.5'
+	option pingperiod '30s'
+	option forcedelay '0'
+	option interface 'wan'

@@ -430,6 +430,18 @@ fi
 if [ "$DO_UPDATE" = "1" ] || [ ! -d package/feeds/loong ]; then
     info "安装 feeds"
     ./scripts/feeds update -a
+    # HomeProxy 默认会在启动时改 dnsmasq 上游；本固件由 AdGuardHome 持有
+    # dnsmasq，所以在 feeds install 前给它加 dnsmasq_redirect 开关并默认关闭。
+    if [ -d "$SRC_DIR/feeds/luci/applications/luci-app-homeproxy" ]; then
+        python3 "$REPO_ROOT/scripts/patch-homeproxy-dnsmasq.py" \
+            "$SRC_DIR/feeds/luci/applications/luci-app-homeproxy"
+        python3 "$REPO_ROOT/scripts/patch-homeproxy-urltest.py" \
+            "$SRC_DIR/feeds/luci/applications/luci-app-homeproxy"
+        python3 "$REPO_ROOT/scripts/patch-homeproxy-master-switch.py" \
+            "$SRC_DIR/feeds/luci/applications/luci-app-homeproxy"
+    else
+        warn "未找到 HomeProxy feed，跳过 HomeProxy 补丁"
+    fi
     ./scripts/feeds install -a
     # 官方 packages/luci 里也有 adguardhome / luci-app-adguardhome，和独立仓
     # 同名。feeds install -a 会先装官方版本，这里卸掉，再强制装独立仓版本。
@@ -439,6 +451,17 @@ if [ "$DO_UPDATE" = "1" ] || [ ! -d package/feeds/loong ]; then
     fi
 else
     info "跳过 feeds 更新（--no-update）"
+    # 复用旧源码时也要补；feeds install 建的 package/feeds 链接仍指向这里。
+    if [ -d "$SRC_DIR/feeds/luci/applications/luci-app-homeproxy" ]; then
+        python3 "$REPO_ROOT/scripts/patch-homeproxy-dnsmasq.py" \
+            "$SRC_DIR/feeds/luci/applications/luci-app-homeproxy"
+        python3 "$REPO_ROOT/scripts/patch-homeproxy-urltest.py" \
+            "$SRC_DIR/feeds/luci/applications/luci-app-homeproxy"
+        python3 "$REPO_ROOT/scripts/patch-homeproxy-master-switch.py" \
+            "$SRC_DIR/feeds/luci/applications/luci-app-homeproxy"
+    else
+        warn "未找到 HomeProxy feed，跳过 HomeProxy 补丁"
+    fi
 fi
 
 # 构建仓 files/ 覆盖：与 CI 的 Apply Build Files 步骤保持一致。

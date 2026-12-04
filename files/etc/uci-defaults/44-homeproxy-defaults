@@ -1,0 +1,40 @@
+#!/bin/sh
+# HomeProxy 默认关闭，但分流规则预先写好；第一次打开总开关即可用。
+# 只在首次写入，之后不覆盖用户自己的选择。
+[ -x /etc/init.d/homeproxy ] || exit 0
+uci -q get homeproxy.config >/dev/null 2>&1 || exit 0
+
+if [ "$(uci -q get homeproxy.config.defaults_applied)" = "1" ]; then
+	exit 0
+fi
+
+# 总开关默认关闭；已经显式设置过就保留。
+if [ -z "$(uci -q get homeproxy.config.enabled)" ]; then
+	uci -q set homeproxy.config.enabled='0'
+fi
+if [ "$(uci -q get homeproxy.config.enabled)" = "0" ]; then
+	/etc/init.d/homeproxy disable >/dev/null 2>&1
+fi
+
+# 分流规则：中国大陆直连，其它走代理；不使用 global。
+case "$(uci -q get homeproxy.config.routing_mode)" in
+	''|global)
+		uci -q set homeproxy.config.routing_mode='bypass_mainland_china'
+		;;
+esac
+
+# 只在选项缺失时补默认值，避免覆盖用户改过的设置。
+uci -q get homeproxy.config.proxy_mode >/dev/null 2>&1 || \
+	uci -q set homeproxy.config.proxy_mode='redirect_tproxy'
+uci -q get homeproxy.config.routing_port >/dev/null 2>&1 || \
+	uci -q set homeproxy.config.routing_port='common'
+uci -q get homeproxy.config.ipv6_support >/dev/null 2>&1 || \
+	uci -q set homeproxy.config.ipv6_support='1'
+uci -q get homeproxy.config.dns_server >/dev/null 2>&1 || \
+	uci -q set homeproxy.config.dns_server='8.8.8.8'
+uci -q get homeproxy.config.china_dns_server >/dev/null 2>&1 || \
+	uci -q set homeproxy.config.china_dns_server='223.5.5.5'
+
+uci -q set homeproxy.config.defaults_applied='1'
+uci -q commit homeproxy
+exit 0

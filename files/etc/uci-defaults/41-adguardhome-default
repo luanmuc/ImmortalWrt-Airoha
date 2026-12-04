@@ -1,0 +1,13 @@
+#!/bin/sh
+# 新 DNS 栈：AdGuardHome 作为唯一 DNS 入口，dnsmasq 只监听 53 并把上游
+# 指到 AGH:3053。旧固件里 AGH 可能是 enabled=0，升级保留配置时这里补一次。
+[ -x /etc/init.d/AdGuardHome ] || exit 0
+uci -q get AdGuardHome.AdGuardHome >/dev/null 2>&1 || exit 0
+
+uci -q set AdGuardHome.AdGuardHome.enabled='1'
+uci -q set AdGuardHome.AdGuardHome.redirect='dnsmasq-upstream'
+uci -q commit AdGuardHome
+
+# 确保 rc.d 链接存在；包 postinst 在镜像构建阶段不一定执行。
+/etc/init.d/AdGuardHome enable >/dev/null 2>&1 || true
+exit 0

@@ -1,0 +1,50 @@
+# Build override: keep the Nokia XG-040G-MD 2.5G copper port named WAN.
+# Source: target/linux/airoha/an7581/base-files/etc/board.d/02_network
+#
+# Copyright (c) 2015 The Linux Foundation. All rights reserved.
+# Copyright (c) 2011-2015 OpenWrt.org
+#
+
+. /lib/functions/uci-defaults.sh
+. /lib/functions/system.sh
+
+an7581_setup_interfaces()
+{
+	local board="$1"
+
+	case "$board" in
+	airoha,an7581-evb)
+		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "eth1"
+		;;
+	gemtek,w1700k-ubi)
+		ucidef_set_interfaces_lan_wan "lan2 lan3 lan4" "wan"
+		;;
+	nokia,valyrian)
+		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 10g" "wan"
+		;;
+	fiberhome,hg5382a |\
+	znxt,zn504xg-d)
+		ucidef_set_interface_lan "lan1 lan2 lan3 lan4"
+		;;
+	nokia,xg-040g-md |\
+	nokia,xg-040g-md-ubi |\
+	nokia,xg-040g-tf-ubi)
+		# 2.5G copper port (lan1/gdm4) is WAN; the three 1G ports are LAN.
+		ucidef_set_interfaces_lan_wan "lan2 lan3 lan4" "lan1"
+		;;
+	quantum,q1000k-ubi)
+		# Both copper ports are LAN; the upstream connection is PON.
+		ucidef_set_interface_lan "lan1 lan2"
+		;;
+	*)
+		echo "Unsupported hardware. Network interfaces not initialized"
+		;;
+	esac
+}
+
+board_config_update
+board=$(board_name)
+an7581_setup_interfaces $board
+board_config_flush
+
+exit 0
