@@ -1,7 +1,7 @@
 # 本地软件包
 
 放在这里的包由 `src-link` 挂成源码树的一个 feed，不进源码仓库。这样
-`luanmuc/immortalwrt` 只承载「对上游源码树的修改」，第三方包与自带包都留在本仓库。
+`luanmuc/immortalwrt` 只承载「对上游源码树的修改」；这里当前只保留 luci-app-airoha-npu。
 
 编译时 `build.sh` 与 CI 会往源码树的 `feeds.conf` 追加一行：
 

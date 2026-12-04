@@ -680,18 +680,7 @@ jobs:
         fi
 
         cd $OPENWRT_PATH
-        # feeds 的 lookup_package 按 feeds.conf 行序遍历，先命中先赢。
-        # 插件仓放第一行：重名包（luci-theme-argon、adguardhome）一律走 luanmuc 版，
-        # 官方 feed 的旧版不会被采用。
-        # 本仓库 packages/ 挂成 src-link 放最后。注意：官方 packages feed 的
-        # net/open-app-filter 也定义了 Package/appfilter 和 KernelPackage/oaf
-        # （即 kmod-oaf），与本仓库 packages/appfilter、packages/kmod-oaf 同名。
-        # 两套都会参与编译，且官方版本号带 SCM 后缀、比 7.0.2 高，apk 会选官方版，
-        # 我们修过的 OAF 就不会进固件；同时装还会争用 /usr/bin/oafd、
-        # /etc/init.d/appfilter、oaf.ko。install -a 之后必须删掉官方那份目录。
         [ -f feeds.conf ] || cp feeds.conf.default feeds.conf
-        grep -q "^src-git luanmuc " feeds.conf || \
-          sed -i '1i src-git luanmuc https://github.com/luanmuc/openwrt-plugins.git;main' feeds.conf
         grep -q "^src-link loong " feeds.conf || \
           echo "src-link loong $GITHUB_WORKSPACE/packages" >> feeds.conf
         ./scripts/feeds update -a
@@ -701,27 +690,6 @@ jobs:
         python3 "$GITHUB_WORKSPACE/scripts/patch-singbox-no-naive.py" \
           "$OPENWRT_PATH/feeds/packages/net/sing-box/Makefile"
         ./scripts/feeds install -a
-
-        # 官方 luci-app-adguardhome 与插件仓 tk 版同名。官方中文 i18n 是隐藏的
-        # default y，无法用 .config 的 is not set 关掉，会把 tk 中文包挤成 m。
-        # tk 版已 PROVIDES 同名 app，直接删官方目录，避免官方 i18n 抢包。
-        rm -rf package/feeds/luci/luci-app-adguardhome
-        if [ -e package/feeds/luci/luci-app-adguardhome ]; then
-          echo "::error::官方 luci-app-adguardhome 未删除，会与 tk 版中文包冲突"
-          exit 1
-        fi
-
-        # 去掉官方同名包：open-app-filter 提供 appfilter 与 oaf(kmod-oaf)，
-        # 与 packages/ 下的本地包重名。保留就会编出两套 apk 且官方版本更高。
-        rm -rf package/feeds/packages/open-app-filter
-        if [ -e package/feeds/packages/open-app-filter ]; then
-          echo "::error::官方 open-app-filter 未删除，OAF 同名包冲突未解决"
-          exit 1
-        fi
-        for d in package/feeds/loong/appfilter package/feeds/loong/kmod-oaf; do
-          [ -d "$d" ] || { echo "::error::缺少本地 OAF 包 $d"; exit 1; }
-        done
-        echo "OAF 同名包检查通过：仅保留 loong feed 的 appfilter / kmod-oaf"
 
     - name: Inject Project Info(写入项目信息)
       run: |
@@ -844,26 +812,24 @@ jobs:
                 print("::error::  %s" % n)
             sys.exit(1)
         PY
-        # 关键包必须真的在 defconfig 后保留：插件仓缺包、依赖不闭合、feeds 扫描漏包，
+        # 关键包必须真的在 defconfig 后保留：本地包缺包、依赖不闭合、feeds 扫描漏包，
         # 都会让 make defconfig 静默丢掉对应行。这里提前失败，不再等到编译 100 分钟后的
         # package/install 才报错。
         python3 - <<'PY'
         import re, sys
         cfg = open(".config", encoding="utf-8").read()
         required = [
-            "luci-lib-xterm", "luci-lib-taskd",
-            "luci-app-store", "luci-app-quickstart", "luci-app-homestyle",
-            "luci-app-adguardhome-tk", "luci-i18n-adguardhome-tk-zh-cn",
+            "luci-app-airoha-npu",
             "tar", "gzip", "xz-utils", "mount-utils",
         ]
         missing = [n for n in required
                    if not re.search(r"^CONFIG_PACKAGE_%s=[ym]$" % re.escape(n), cfg, re.M)]
         if missing:
-            print("::error::关键包未进入 .config（插件仓依赖/扫描问题）：" + " ".join(missing))
+            print("::error::关键包未进入 .config（本地包依赖/扫描问题）：" + " ".join(missing))
             sys.exit(1)
         # 用户只用 V2/VMess/VLESS，不需要 NaiveProxy；libcronet 单包 80+ 分钟，
         # 必须确认它没有因为上游隐藏符号的 def_bool y 被重新拉进来。
-        forbidden = ["libcronet", "luci-i18n-adguardhome-zh-cn"]
+        forbidden = ["libcronet"]
         bad = [n for n in forbidden
                if re.search(r"^CONFIG_PACKAGE_%s=[ym]$" % re.escape(n), cfg, re.M)]
         if bad:
@@ -889,9 +855,9 @@ jobs:
       # 构建仓 files/ 会被合并进源码树 files/。打包阶段 include/rootfs.mk 的
       # prepare_rootfs 第一步就是 file_copy($(TOPDIR)/files → 镜像)，且发生在
       # 所有包安装之后，所以这里的文件优先级最高，能盖掉包自带的默认配置。
-      # 目前用来预置 AdGuardHome，让它装上就能用、不弹首次启动向导。
-      # 必须排在下面两个「隐藏菜单」步骤之前：那两个也往 files/ 写字，
-      # 先合并我们的，再让它们覆盖各自的目标文件，互不干扰。
+      # 目前只放 zram 默认值，不预置任何第三方插件配置。
+      # 必须排在下面的「隐藏空插件菜单」步骤之前：它也往 files/ 写字，
+      # 先合并我们的，再让它覆盖目标文件，互不干扰。
       run: |
         if [ ! -d "$GITHUB_WORKSPACE/files" ]; then
           echo "构建仓没有 files/ 目录，跳过"
@@ -905,16 +871,6 @@ jobs:
         echo "::group::已合并到源码树的 files/"
         ( cd "$OPENWRT_PATH/files" && find . -type f -printf '  %M  %s  %p\n' | sort -k4 )
         echo "::endgroup::"
-
-    - name: Hide Argon Config Menu(隐藏 Argon 配置菜单)
-      # luci-theme-argon 用 PKG_PROVIDES 声明自己就是 luci-app-argon-config，
-      # 没有独立包能禁。但 /usr/share/luci/menu.d 下的 json 是按文件路径合并的：
-      # 在源码树 files/ 里放一个同名空对象，打包时会覆盖原文件，
-      # 菜单项消失，主题本身的样式和登录页不受任何影响。
-      run: |
-        mkdir -p "$OPENWRT_PATH/files/usr/share/luci/menu.d"
-        printf '{}\n' > "$OPENWRT_PATH/files/usr/share/luci/menu.d/luci-app-argon-config.json"
-        echo "菜单覆盖已写入: $(cat "$OPENWRT_PATH/files/usr/share/luci/menu.d/luci-app-argon-config.json")"
 
     - name: Hide Empty Plugins Menu(隐藏空的插件菜单)
       # LuCI 自带的「插件」页 admin/system/plugins（标题 Plugins）由 luci-mod-system 提供，

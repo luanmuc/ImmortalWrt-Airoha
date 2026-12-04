@@ -341,30 +341,19 @@ fi
 
 # feeds.conf 优先于 feeds.conf.default，没有就先复制一份。
 #
-# 两个自定义 feed，优先级不同，与 CI 的 ImmortalWrt-Airoha workflow 保持一致：
-#   1) src-git luanmuc  —— 自维护插件仓，插在**第一行**。feeds 的 lookup_package
-#      按 feeds.conf 行序遍历、先命中先赢，重名包（luci-theme-argon、adguardhome）
-#      必须走插件仓版，否则官方 feed 的旧版会顶掉。
-#   2) src-link loong   —— 本仓库 packages/（appfilter / kmod-oaf / luci-app-oaf /
-#      luci-app-airoha-npu）。src-link 建符号链接不复制，改完包直接重编即可。
-#      放最后：这几个包官方没有同名项，不会被顶，但优先级仍应低于插件仓。
+# 本仓库 packages/ 只放本地包（当前是 luci-app-airoha-npu），用 src-link
+# 挂成 feed。不引入第三方插件仓，也不改官方 feed 的包。
 if [ ! -f feeds.conf ]; then
     cp feeds.conf.default feeds.conf
-fi
-if ! grep -q "^src-git luanmuc " feeds.conf; then
-    info "挂载插件仓 luanmuc（置首行，重名包以它为准）"
-    sed -i '1i src-git luanmuc https://github.com/luanmuc/openwrt-plugins.git;main' feeds.conf
 fi
 if ! grep -q "^src-link loong " feeds.conf; then
     info "挂载本地 feed loong -> $REPO_ROOT/packages"
     echo "src-link loong $REPO_ROOT/packages" >> feeds.conf
 fi
 
-# 除了「要更新」和「首次没有 package/feeds」，还要单独判一下 luanmuc feed 有没有装上：
-# 老树在加这个 feed 之前就装过 feeds，package/feeds 目录存在、但里面没有 luanmuc，
-# 此时 --no-update 会一路用到 defconfig，把 14 个插件仓的包静默丢弃，编出缺包的固件。
-# 所以缺 luanmuc 时无条件补一次 feeds（只装 feed，不重编，代价很小）。
-if [ "$DO_UPDATE" = "1" ] || [ ! -d package/feeds ] || [ ! -d package/feeds/luanmuc ]; then
+# 首次构建，或本地 loong feed 还没装上时，补一次 feeds。
+# 其他情况 --no-update 可以跳过，保留原来的加速路径。
+if [ "$DO_UPDATE" = "1" ] || [ ! -d package/feeds/loong ]; then
     info "安装 feeds"
     ./scripts/feeds update -a
     ./scripts/feeds install -a
