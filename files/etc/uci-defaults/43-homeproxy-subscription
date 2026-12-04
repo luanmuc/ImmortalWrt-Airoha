@@ -1,11 +1,14 @@
 #!/bin/sh
 # HomeProxy 默认订阅。只在用户还没有配置订阅 URL 时写入，避免升级覆盖
-# 自己后来换的链接；首次仍需在 LuCI 里点一次“更新订阅”。
+# 自己后来换的链接；首次开启总开关会自动导入。
 [ -x /etc/init.d/homeproxy ] || exit 0
 uci -q get homeproxy.subscription >/dev/null 2>&1 || exit 0
 
 if [ -z "$(uci -q get homeproxy.subscription.subscription_url)" ]; then
+	# 原链接 + gh-proxy 镜像。国内直连 raw.githubusercontent.com 经常失败；
+	# 两条都列上，能通哪条用哪条，节点按 label 去重。
 	uci -q add_list homeproxy.subscription.subscription_url='https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub'
+	uci -q add_list homeproxy.subscription.subscription_url='https://gh-proxy.com/https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub'
 fi
 
 # 每天 04:00 自动更新订阅；免费节点变化快，建议保留。

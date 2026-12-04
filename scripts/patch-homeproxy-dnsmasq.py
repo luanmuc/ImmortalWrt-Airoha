@@ -9,9 +9,9 @@
 HomeProxy 默认会在启动时往 /tmp/dnsmasq.d 写 server=127.0.0.1#5333，
 并且 START=99 晚于 AdGuardHome 的 START=96，结果会把 AGH 的 dnsmasq 上游
 覆盖掉。这里增加 infra.dnsmasq_redirect（本固件默认 0）：HomeProxy 仍启动 sing-box 和 5333 DNS，但不再改 dnsmasq，
-也不再抢 53。
+也不再抢 53。停止时同样只在旧 include 存在时清理，避免每次关代理都重启 dnsmasq。
 
-只改两个固定位置，找不到目标就失败，避免上游结构变化后静默失效。
+只改固定位置，找不到目标就失败，避免上游结构变化后静默失效。
 """
 import pathlib
 import sys
@@ -19,30 +19,54 @@ import sys
 INIT_REL = "root/etc/init.d/homeproxy"
 CONFIG_REL = "root/etc/config/homeproxy"
 
+START_BLOCK_OLD = (
+    '\t\tmkdir -p "$DNSMASQ_DIR"\n'
+    '\t\techo -e "conf-dir=$DNSMASQ_DIR" > "$DNSMASQ_DIR/../dnsmasq-homeproxy.conf"\n'
+    '\t\tcase "$routing_mode" in\n'
+)
 
-def patch_init(path: pathlib.Path) -> None:
-    text = path.read_text(encoding="utf-8")
+STOP_BLOCK_OLD = (
+    '\t# Remove DNS hijack\n'
+    '\trm -rf "$DNSMASQ_DIR/../dnsmasq-homeproxy.conf" "$DNSMASQ_DIR"\n'
+    '\t/etc/init.d/dnsmasq restart >"/dev/null" 2>&1\n'
+)
+
+STOP_BLOCK_NEW = (
+    '\t# Remove DNS hijack\n'
+    '\tconfig_get_bool dnsmasq_redirect "infra" "dnsmasq_redirect" "0"\n'
+    '\tif [ "$dnsmasq_redirect" = "1" ]; then\n'
+    '\t\trm -rf "$DNSMASQ_DIR/../dnsmasq-homeproxy.conf" "$DNSMASQ_DIR"\n'
+    '\t\t/etc/init.d/dnsmasq restart >"/dev/null" 2>&1\n'
+    '\telse\n'
+    '\t\t# AdGuardHome 持有 dnsmasq 上游；只有旧 include 存在时才清理并重启一次。\n'
+    '\t\tif [ -e "$DNSMASQ_DIR/../dnsmasq-homeproxy.conf" ] || [ -d "$DNSMASQ_DIR" ]; then\n'
+    '\t\t\trm -rf "$DNSMASQ_DIR/../dnsmasq-homeproxy.conf" "$DNSMASQ_DIR"\n'
+    '\t\t\t/etc/init.d/dnsmasq restart >"/dev/null" 2>&1\n'
+    '\t\tfi\n'
+    '\tfi\n'
+)
+
+
+def patch_start(text: str) -> str:
     if 'dnsmasq_redirect' in text:
-        print(f"HomeProxy init 已包含 dnsmasq_redirect: {path}")
-        return
+        return text
 
     anchor = '\t\tconfig_get dns_port "infra" "dns_port" "5333"\n'
     if text.count(anchor) != 1:
-        raise SystemExit(f"ERROR: 在 {path} 找不到唯一的 dns_port 配置行")
+        raise SystemExit("ERROR: 在 init 找不到唯一的 dns_port 配置行")
     text = text.replace(
         anchor,
         anchor + '\t\tconfig_get_bool dnsmasq_redirect "infra" "dnsmasq_redirect" "0"\n',
         1,
     )
 
-    start_marker = '\t\tmkdir -p "$DNSMASQ_DIR"\n'
-    restart_marker = '\t\t/etc/init.d/dnsmasq restart >"/dev/null" 2>&1\n'
-    start = text.find(start_marker)
+    start = text.find(START_BLOCK_OLD)
     if start < 0:
-        raise SystemExit(f"ERROR: 在 {path} 找不到 DNSMasq 规则起始位置")
+        raise SystemExit("ERROR: 在 init 找不到 DNSMasq 规则起始位置")
+    restart_marker = '\t\t/etc/init.d/dnsmasq restart >"/dev/null" 2>&1\n'
     end = text.find(restart_marker, start)
     if end < 0:
-        raise SystemExit(f"ERROR: 在 {path} 找不到 DNSMasq 重启位置")
+        raise SystemExit("ERROR: 在 init 找不到 DNSMasq 重启位置")
 
     inner = text[start:end]
     indented = "".join("\t" + line if line.strip() else line for line in inner.splitlines(True))
@@ -59,8 +83,26 @@ def patch_init(path: pathlib.Path) -> None:
         + "\t\tfi\n"
     )
     text = text[:start] + replacement + text[end + len(restart_marker):]
+    return text
+
+
+def patch_stop(text: str) -> str:
+    if STOP_BLOCK_OLD not in text:
+        return text
+    text = text.replace(STOP_BLOCK_OLD, STOP_BLOCK_NEW, 1)
+    return text
+
+
+def patch_init(path: pathlib.Path) -> None:
+    text = path.read_text(encoding="utf-8")
+    before = text
+    text = patch_start(text)
+    text = patch_stop(text)
+    if text == before:
+        print(f"HomeProxy init 已是目标状态: {path}")
+        return
     path.write_text(text, encoding="utf-8")
-    print(f"已让 HomeProxy 支持 dnsmasq_redirect: {path}")
+    print(f"已给 HomeProxy init 加 dnsmasq_redirect（start/stop）: {path}")
 
 
 def patch_config(path: pathlib.Path) -> None:

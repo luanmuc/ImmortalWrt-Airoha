@@ -65,7 +65,8 @@ dns:
   ipset: []
   ipset_file: ''
   bootstrap_prefer_ipv6: false
-  upstream_timeout: 1s
+  # HomeProxy 关闭时 5333 无人监听；500ms 内失败就转 fallback，避免首查明显变慢。
+  upstream_timeout: 500ms
   private_networks: []
   use_private_ptr_resolvers: true
   local_ptr_upstreams: []
