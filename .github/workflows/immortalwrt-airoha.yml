@@ -715,8 +715,6 @@ jobs:
         [ -f feeds.conf ] || cp feeds.conf.default feeds.conf
         grep -q "^src-git adguardhome " feeds.conf || \
           echo "src-git adguardhome https://github.com/luanmuc/openwrt-adguardhome.git;main" >> feeds.conf
-        grep -q "^src-git oaf " feeds.conf || \
-          echo "src-git oaf https://github.com/luanmuc/ImmortalWrt-OAF.git;main" >> feeds.conf
         grep -q "^src-link loong " feeds.conf || \
           echo "src-link loong $GITHUB_WORKSPACE/packages" >> feeds.conf
         ./scripts/feeds update -a
@@ -731,7 +729,6 @@ jobs:
         ./scripts/feeds uninstall adguardhome luci-app-adguardhome
         ./scripts/feeds install -p adguardhome adguardhome luci-app-adguardhome-tk
         echo "AdGuardHome 插件提交: $(git -C feeds/adguardhome rev-parse --short HEAD)"
-        echo "OAF 插件提交: $(git -C feeds/oaf rev-parse --short HEAD)"
 
     - name: Inject Project Info(写入项目信息)
       run: |
