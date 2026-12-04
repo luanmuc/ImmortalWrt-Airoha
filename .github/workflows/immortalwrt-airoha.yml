@@ -856,8 +856,8 @@ jobs:
       # prepare_rootfs 第一步就是 file_copy($(TOPDIR)/files → 镜像)，且发生在
       # 所有包安装之后，所以这里的文件优先级最高，能盖掉包自带的默认配置。
       # 目前只放 zram 默认值，不预置任何第三方插件配置。
-      # 必须排在下面的「隐藏空插件菜单」步骤之前：它也往 files/ 写字，
-      # 先合并我们的，再让它覆盖目标文件，互不干扰。
+      # 必须排在下面两个「隐藏菜单」步骤之前：它们也往 files/ 写字，
+      # 先合并我们的，再让它们覆盖各自的目标文件，互不干扰。
       run: |
         if [ ! -d "$GITHUB_WORKSPACE/files" ]; then
           echo "构建仓没有 files/ 目录，跳过"
@@ -871,6 +871,16 @@ jobs:
         echo "::group::已合并到源码树的 files/"
         ( cd "$OPENWRT_PATH/files" && find . -type f -printf '  %M  %s  %p\n' | sort -k4 )
         echo "::endgroup::"
+
+    - name: Hide Argon Config Menu(隐藏 Argon 配置菜单)
+      # luci-theme-argon 用 PKG_PROVIDES 声明自己就是 luci-app-argon-config，
+      # 没有独立包能禁。但 /usr/share/luci/menu.d 下的 json 是按文件路径合并的：
+      # 在源码树 files/ 里放一个同名空对象，打包时会覆盖原文件，
+      # 菜单项消失，主题本身的样式和登录页不受任何影响。
+      run: |
+        mkdir -p "$OPENWRT_PATH/files/usr/share/luci/menu.d"
+        printf '{}\n' > "$OPENWRT_PATH/files/usr/share/luci/menu.d/luci-app-argon-config.json"
+        echo "菜单覆盖已写入: $(cat "$OPENWRT_PATH/files/usr/share/luci/menu.d/luci-app-argon-config.json")"
 
     - name: Hide Empty Plugins Menu(隐藏空的插件菜单)
       # LuCI 自带的「插件」页 admin/system/plugins（标题 Plugins）由 luci-mod-system 提供，
