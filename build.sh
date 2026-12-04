@@ -23,7 +23,12 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_URL="https://github.com/luanmuc/immortalwrt.git"
 NPU_REPO_URL="${NPU_REPO_URL:-https://github.com/luanmuc/luci-app-airoha-npu.git}"
 NPU_REPO_REF="${NPU_REPO_REF:-main}"
-NPU_PACKAGE_DIR="$REPO_ROOT/packages/luci-app-airoha-npu"
+JIANGUOYUN_REPO_URL="${JIANGUOYUN_REPO_URL:-https://github.com/luanmuc/luci-app-jianguoyun-backup.git}"
+JIANGUOYUN_REPO_REF="${JIANGUOYUN_REPO_REF:-main}"
+SYSTOOLS_REPO_URL="${SYSTOOLS_REPO_URL:-https://github.com/luanmuc/luci-app-systools.git}"
+SYSTOOLS_REPO_REF="${SYSTOOLS_REPO_REF:-main}"
+ADGUARDHOME_FEED_URL="${ADGUARDHOME_FEED_URL:-https://github.com/luanmuc/openwrt-adguardhome.git}"
+ADGUARDHOME_FEED_REF="${ADGUARDHOME_FEED_REF:-main}"
 
 # 默认值与 workflow 的 workflow_dispatch 默认输入保持一致
 BRANCH="master-airoha"
@@ -42,25 +47,37 @@ die() { echo "错误: $*" >&2; exit 1; }
 info() { echo -e "\033[1;32m==>\033[0m $*"; }
 warn() { echo -e "\033[1;33m警告:\033[0m $*" >&2; }
 
-# NPU 包不在构建仓里维护：每次更新编译时从独立仓库拉到 packages/，
+# 单包插件不在构建仓里维护：每次更新编译时从各自独立仓库拉到 packages/，
 # 继续用原来的 src-link loong 挂载。--no-update 时保留已经拉下来的副本。
-sync_npu_package() {
-    local dir="$NPU_PACKAGE_DIR"
+sync_plugin_package() {
+    local name="$1" url="$2" ref="${3:-main}"
+    local dir="$REPO_ROOT/packages/$name"
 
     mkdir -p "$REPO_ROOT/packages"
 
     if [ -d "$dir/.git" ]; then
-        info "更新 NPU 插件：$NPU_REPO_URL（$NPU_REPO_REF）"
-        git -C "$dir" fetch --depth 1 origin "$NPU_REPO_REF"
+        info "更新插件 $name：$url（$ref）"
+        git -C "$dir" fetch --depth 1 origin "$ref"
         git -C "$dir" reset --hard FETCH_HEAD
         git -C "$dir" clean -fdx
     else
-        info "拉取 NPU 插件：$NPU_REPO_URL（$NPU_REPO_REF）"
+        info "拉取插件 $name：$url（$ref）"
         rm -rf "$dir"
-        git clone --depth 1 --branch "$NPU_REPO_REF" "$NPU_REPO_URL" "$dir"
+        git clone --depth 1 --branch "$ref" "$url" "$dir"
     fi
 
-    info "NPU 插件提交：$(git -C "$dir" rev-parse --short HEAD)"
+    info "插件 $name 提交：$(git -C "$dir" rev-parse --short HEAD)"
+}
+
+sync_plugin_if_needed() {
+    local name="$1" url="$2" ref="${3:-main}"
+    local dir="$REPO_ROOT/packages/$name"
+
+    if [ "$DO_UPDATE" = "1" ] || [ ! -d "$dir" ]; then
+        sync_plugin_package "$name" "$url" "$ref"
+    else
+        info "跳过插件 $name 更新（--no-update）"
+    fi
 }
 
 # 分阶段计时。首次编译一两个小时，事后想知道时间花在哪一段（下载慢还是编译慢），
@@ -363,20 +380,26 @@ fi
 
 # ---------------------------------------------------------------- feeds
 
-# NPU 包从独立仓库拉取，不随构建仓提交；--no-update 时沿用当前副本。
-if [ "$DO_UPDATE" = "1" ] || [ ! -d "$NPU_PACKAGE_DIR" ]; then
-    sync_npu_package
-else
-    info "跳过 NPU 插件更新（--no-update）"
-fi
+# 单包插件从各自独立仓库拉取，不随构建仓提交；--no-update 时沿用当前副本。
+sync_plugin_if_needed "luci-app-airoha-npu" "$NPU_REPO_URL" "$NPU_REPO_REF"
+sync_plugin_if_needed "luci-app-jianguoyun-backup" "$JIANGUOYUN_REPO_URL" "$JIANGUOYUN_REPO_REF"
+sync_plugin_if_needed "luci-app-systools" "$SYSTOOLS_REPO_URL" "$SYSTOOLS_REPO_REF"
 
 # feeds.conf 优先于 feeds.conf.default，没有就先复制一份。
 #
-# 本仓库 packages/ 只保留说明文件；NPU 包由上面的 sync_npu_package 拉取，
-# 再整体挂成 src-link feed。不引入第三方插件仓。
+# 本仓库 packages/ 只保留说明文件；NPU、坚果云、工具箱由上面的
+# sync_plugin_package 拉取，再整体挂成 src-link feed。不引入第三方插件仓。
 if [ ! -f feeds.conf ]; then
     cp feeds.conf.default feeds.conf
 fi
+
+# AdGuardHome 是多包仓库（adguardhome + luci-app-adguardhome-tk），
+# 直接用 src-git feed；单包插件仍走上面的 src-link loong。
+if ! grep -q "^src-git adguardhome " feeds.conf; then
+    info "挂载 AdGuardHome feed -> $ADGUARDHOME_FEED_URL（$ADGUARDHOME_FEED_REF）"
+    echo "src-git adguardhome $ADGUARDHOME_FEED_URL;$ADGUARDHOME_FEED_REF" >> feeds.conf
+fi
+
 if ! grep -q "^src-link loong " feeds.conf; then
     info "挂载本地 feed loong -> $REPO_ROOT/packages"
     echo "src-link loong $REPO_ROOT/packages" >> feeds.conf
@@ -388,6 +411,12 @@ if [ "$DO_UPDATE" = "1" ] || [ ! -d package/feeds/loong ]; then
     info "安装 feeds"
     ./scripts/feeds update -a
     ./scripts/feeds install -a
+    # 官方 packages/luci 里也有 adguardhome / luci-app-adguardhome，和独立仓
+    # 同名。feeds install -a 会先装官方版本，这里卸掉，再强制装独立仓版本。
+    if [ -d feeds/adguardhome ]; then
+        ./scripts/feeds uninstall adguardhome luci-app-adguardhome
+        ./scripts/feeds install -p adguardhome adguardhome luci-app-adguardhome-tk
+    fi
 else
     info "跳过 feeds 更新（--no-update）"
 fi

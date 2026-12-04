@@ -385,6 +385,22 @@ jobs:
         path: packages/luci-app-airoha-npu
         fetch-depth: 1
 
+    - name: Checkout Jianguoyun Backup(拉取坚果云插件)
+      uses: actions/checkout@v7
+      with:
+        repository: luanmuc/luci-app-jianguoyun-backup
+        ref: main
+        path: packages/luci-app-jianguoyun-backup
+        fetch-depth: 1
+
+    - name: Checkout Systools(拉取工具箱插件)
+      uses: actions/checkout@v7
+      with:
+        repository: luanmuc/luci-app-systools
+        ref: main
+        path: packages/luci-app-systools
+        fetch-depth: 1
+
     - name: Clone Source Code(克隆源代码)
       run: |
         df -hT $GITHUB_WORKSPACE
@@ -688,8 +704,12 @@ jobs:
         fi
 
         echo "NPU 插件提交: $(git -C "$GITHUB_WORKSPACE/packages/luci-app-airoha-npu" rev-parse --short HEAD)"
+        echo "坚果云插件提交: $(git -C "$GITHUB_WORKSPACE/packages/luci-app-jianguoyun-backup" rev-parse --short HEAD)"
+        echo "工具箱插件提交: $(git -C "$GITHUB_WORKSPACE/packages/luci-app-systools" rev-parse --short HEAD)"
         cd $OPENWRT_PATH
         [ -f feeds.conf ] || cp feeds.conf.default feeds.conf
+        grep -q "^src-git adguardhome " feeds.conf || \
+          echo "src-git adguardhome https://github.com/luanmuc/openwrt-adguardhome.git;main" >> feeds.conf
         grep -q "^src-link loong " feeds.conf || \
           echo "src-link loong $GITHUB_WORKSPACE/packages" >> feeds.conf
         ./scripts/feeds update -a
@@ -699,6 +719,11 @@ jobs:
         python3 "$GITHUB_WORKSPACE/scripts/patch-singbox-no-naive.py" \
           "$OPENWRT_PATH/feeds/packages/net/sing-box/Makefile"
         ./scripts/feeds install -a
+        # 官方 packages/luci 里也有 adguardhome / luci-app-adguardhome，和独立仓
+        # 同名。feeds install -a 会先装官方版本，这里卸掉，再强制装独立仓版本。
+        ./scripts/feeds uninstall adguardhome luci-app-adguardhome
+        ./scripts/feeds install -p adguardhome adguardhome luci-app-adguardhome-tk
+        echo "AdGuardHome 插件提交: $(git -C feeds/adguardhome rev-parse --short HEAD)"
 
     - name: Inject Project Info(写入项目信息)
       run: |

@@ -14,5 +14,7 @@ Thumbs.db
 __pycache__/
 *.pyc
 
-# NPU 插件在编译时从独立仓库拉取，不提交到构建仓
+# 单包插件在编译时从独立仓库拉取，不提交到构建仓
 packages/luci-app-airoha-npu/
+packages/luci-app-jianguoyun-backup/
+packages/luci-app-systools/
