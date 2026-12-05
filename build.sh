@@ -468,6 +468,7 @@ fi
 # 放在 feeds 安装之后、写入项目信息之前，打包阶段会以源码树 files/ 为准。
 if [ -d "$REPO_ROOT/files" ]; then
     info "合并构建仓 files/ 覆盖"
+    rm -rf "$SRC_DIR/files"
     mkdir -p "$SRC_DIR/files"
     cp -a "$REPO_ROOT/files/." "$SRC_DIR/files/"
     if [ -d "$SRC_DIR/files/etc/uci-defaults" ]; then

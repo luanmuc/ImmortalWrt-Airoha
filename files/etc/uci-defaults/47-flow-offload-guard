@@ -1,0 +1,5 @@
+#!/bin/sh
+# The overlay init script is not enabled automatically; create rc.d links once.
+[ -x /etc/init.d/zz-flow-offload-guard ] || exit 0
+/etc/init.d/zz-flow-offload-guard enable
+exit 0

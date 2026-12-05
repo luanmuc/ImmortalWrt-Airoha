@@ -1,0 +1,37 @@
+#!/bin/sh /etc/rc.common
+# Fallback after HomeProxy start: keep flow offload on unless a client instance
+# is marked active. This covers a disabled/uninstalled HomeProxy init.
+START=99
+STOP=01
+
+HELPER="/usr/lib/homeproxy-flow-offload.sh"
+MARK="/var/run/homeproxy/flow_offload.client"
+
+apply() {
+	local rc
+	[ -x "$HELPER" ] || return 1
+	"$HELPER" "$1"
+	rc=$?
+	case "$rc" in
+	0) fw4 reload >/dev/null 2>&1 || return 1 ;;
+	1) ;;
+	*) return 1 ;;
+	esac
+	return 0
+}
+
+start() {
+	local auto enabled node
+
+	auto="$(uci -q get homeproxy.config.flow_offload_auto)"
+	[ "$auto" = "0" ] && return 0
+
+	enabled="$(uci -q get homeproxy.config.enabled)"
+	node="$(uci -q get homeproxy.config.main_node)"
+	if [ "$enabled" = "1" ] && [ -n "$node" ] && [ "$node" != "nil" ] && [ -f "$MARK" ]; then
+		apply 0
+	else
+		rm -f "$MARK"
+		apply 1
+	fi
+}
