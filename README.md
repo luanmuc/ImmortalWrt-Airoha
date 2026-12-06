@@ -22,6 +22,18 @@ Nokia XG-040G-MD、Nokia XG-040G-MF、Nokia XG-140G-MD、Nokia XG-140G-MF、Noki
 - [拆机、刷机、配置、原厂分区备份教程](https://www.right.com.cn/forum/thread-8467912-1-1.html)
 - [原厂备份与刷回原厂](docs/backup-and-restore.md)
 
+## Web 终端（ttyd）
+
+- `ttyd` 默认启用，绑定 `@lan` 的 `7681` 端口，LuCI 的“终端”页直接内嵌 `http://192.168.1.1:7681`。
+- 首次登录 root 没有密码时，LAN 内任何人都能打开这个终端并拿到 root shell。请在第一台设备接入前设置 root 密码；不需要终端时，执行：
+
+```sh
+uci set ttyd.@ttyd[0].enable='0'
+uci commit ttyd
+/etc/init.d/ttyd stop
+/etc/init.d/ttyd disable
+```
+
 ## 选哪个变体
 
 固件分两种分区布局，Release 标题里带着，例如 `XG-040G-MD-ubi-auto-20260906-58`。
