@@ -20,7 +20,10 @@ VANTAGE_REPO_REF="${VANTAGE_REPO_REF:-main}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/openwrt-thirdparty.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-mkdir -p "$PACKAGES"
+mkdir -p "$PACKAGES" "$TMP/stage" "$TMP/backup"
+SYNCED=()
+
+export GIT_TERMINAL_PROMPT=0
 
 sync_sparse() {
     local name="$1" url="$2" ref="$3"
@@ -29,7 +32,7 @@ sync_sparse() {
 
     echo "==> 拉取 $name：$url（$ref）"
     rm -rf "$work"
-    git clone --depth 1 --filter=blob:none --sparse \
+    timeout 300 git clone --depth 1 --filter=blob:none --sparse \
         --branch "$ref" "$url" "$work" >/dev/null
     git -C "$work" sparse-checkout set "$@" >/dev/null
 
@@ -38,9 +41,10 @@ sync_sparse() {
             echo "错误: $name 中找不到目录 $pkg" >&2
             exit 1
         }
-        rm -rf "$PACKAGES/$pkg"
-        cp -a "$work/$pkg" "$PACKAGES/$pkg"
-        echo "    已同步 packages/$pkg"
+        # 先全部放进临时 stage；任何仓库失败都不会碰 packages/。
+        rm -rf "$TMP/stage/$pkg"
+        cp -a "$work/$pkg" "$TMP/stage/$pkg"
+        SYNCED+=("$pkg")
     done
 }
 
@@ -53,5 +57,35 @@ sync_sparse vantage "$VANTAGE_REPO_URL" "$VANTAGE_REPO_REF" \
     luci-app-vantage \
     luci-app-vantage-traffic \
     luci-theme-vantage
+
+# 所有下载和目录校验都成功后才替换 packages/。先把旧目录移到 backup，
+# 替换中途失败则恢复，避免留下“ddnsto 已更新、vantage 还是旧的”半套状态。
+restore_backup() {
+    local pkg
+    for pkg in "${SYNCED[@]}"; do
+        rm -rf "${PACKAGES:?}/$pkg"
+        if [ -e "$TMP/backup/$pkg" ]; then
+            cp -a "$TMP/backup/$pkg" "$PACKAGES/$pkg"
+        fi
+    done
+}
+
+for pkg in "${SYNCED[@]}"; do
+    if [ -e "$PACKAGES/$pkg" ]; then
+        # 用复制而不是移动：后面任何一步失败时，旧目录仍完整，
+        # trap 清理临时目录也不会把唯一一份旧插件带走。
+        cp -a "$PACKAGES/$pkg" "$TMP/backup/$pkg"
+    fi
+done
+
+for pkg in "${SYNCED[@]}"; do
+    rm -rf "${PACKAGES:?}/$pkg"
+    if ! cp -a "$TMP/stage/$pkg" "$PACKAGES/$pkg"; then
+        echo "错误: 替换 packages/$pkg 失败，回滚本次同步" >&2
+        restore_backup
+        exit 1
+    fi
+    echo "    已同步 packages/$pkg"
+done
 
 echo "==> 第三方插件同步完成"

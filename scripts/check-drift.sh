@@ -39,16 +39,23 @@ die()  { echo "错误: $*" >&2; exit 2; }
 info() { echo -e "\033[1;32m==>\033[0m $*"; }
 warn() { echo -e "\033[1;33m警告:\033[0m $*" >&2; }
 
-usage() { sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() {
+    local rc="${1:-2}"
+    sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    exit "$rc"
+}
 
 # ---------------------------------------------------------------- 参数
 
+case "${1:-}" in
+    -h|--help) usage 0 ;;
+esac
 [ $# -ge 1 ] || usage
 CMD="$1"; shift
 while [ $# -gt 0 ]; do
     case "$1" in
         -o|--src-dir) SRC_DIR="${2:-}"; shift 2 ;;
-        -h|--help)    usage ;;
+        -h|--help)    usage 0 ;;
         *)            die "未知参数: $1" ;;
     esac
 done
@@ -222,6 +229,8 @@ cmd_refresh() {
     [ -n "$SRC_DIR" ] || die "refresh 需要 -o <源码树路径>"
     [ -d "$SRC_DIR" ] || die "源码树不存在: $SRC_DIR"
     command -v quilt >/dev/null || warn "宿主没有 quilt，OpenWrt 会用自带的"
+    git -C "$SRC_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 || \
+        die "refresh 需要 git 源码树（$SRC_DIR 不是 git 工作树），否则无法判断补丁是否被改写"
 
     local rc=0
     # clean 是必须的：quilt-check 要求源码目录是用 QUILT=1 解包的，而正常编译
@@ -240,37 +249,41 @@ cmd_refresh() {
         || { warn "target/linux refresh 失败"; rc=1; }
 
     info "比对被 refresh 改写的补丁"
-    local changed real="" cosmetic="" f
-    changed="$(git -C "$SRC_DIR" diff --name-only -- \
+    local changed real_files=() cosmetic_files=() f
+    if ! changed="$(git -C "$SRC_DIR" diff --name-only -- \
         'package/boot/uboot-airoha/patches' \
-        'target/linux/airoha/patches-6.18')"
+        'target/linux/airoha/patches-6.18')"; then
+        warn "git diff 失败，无法判断补丁是否被改写"
+        return 1
+    fi
 
     # 逐个分流：剥掉 git 风格的头尾后还有差异的才是真偏移
     while IFS= read -r f; do
         [ -n "$f" ] || continue
         if git -C "$SRC_DIR" show "HEAD:$f" 2>/dev/null | _strip_git_patch_meta \
            | diff -q - <(_strip_git_patch_meta < "$SRC_DIR/$f") >/dev/null 2>&1; then
-            cosmetic="$cosmetic$f"$'\n'
+            cosmetic_files+=("$f")
         else
-            real="$real$f"$'\n'
+            real_files+=("$f")
         fi
     done <<< "$changed"
 
-    if [ -n "$real" ]; then
+    if [ "${#real_files[@]}" -gt 0 ]; then
         echo "✗ 以下补丁被 refresh 改写，说明打上去时有 offset/fuzz："
-        printf '%s' "$real" | sed 's/^/    /'
+        printf '    %s\n' "${real_files[@]}"
         echo
-        # shellcheck disable=SC2086
-        git -C "$SRC_DIR" diff -- $(printf '%s' "$real" | tr '\n' ' ') | head -200
+        git -C "$SRC_DIR" diff -- "${real_files[@]}" | head -200
         rc=1
+    elif [ "$rc" -ne 0 ]; then
+        echo "✗ refresh 本身失败，不能判定补丁是否干净"
     else
         echo "✓ 所有补丁都干净落位，没有偏移"
     fi
 
-    if [ -n "$cosmetic" ]; then
+    if [ "${#cosmetic_files[@]}" -gt 0 ]; then
         echo
         echo "· 另有补丁被 refresh 规范化了格式（剥掉 git 风格的头尾），落位是对的："
-        printf '%s' "$cosmetic" | sed 's/^/    /'
+        printf '    %s\n' "${cosmetic_files[@]}"
         echo "  不算漂移，不影响构建；源码树里这些文件已被改动，别顺手提交进去。"
     fi
     return $rc

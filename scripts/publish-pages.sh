@@ -23,9 +23,10 @@ MSG=$2
 
 # gh-pages 是线上站点，只由 main 上的 workflow 发布。从别的分支触发时
 # （比如带着新版教程的开发分支）那一份网页还没进主线，不能盖到线上去。
+# 这里必须失败而不是 exit 0：否则 workflow 显示绿色，实际什么都没发布。
 if [ -n "${GITHUB_REF_NAME:-}" ] && [ "$GITHUB_REF_NAME" != "main" ]; then
-  echo "::notice::workflow 在 $GITHUB_REF_NAME 分支上运行，只有 main 发布 gh-pages，跳过"
-  exit 0
+  echo "::error::workflow 在 $GITHUB_REF_NAME 分支上运行，只有 main 能发布 gh-pages"
+  exit 1
 fi
 
 need() { [ -e "$1" ] || { echo "::error::缺少 $1"; exit 1; }; }
@@ -39,15 +40,57 @@ need "$GITHUB_WORKSPACE/scripts/sync-models-table.py"
 # 门户机型表以教程 1.2 为准，发布前再拷一次，避免只改了一边
 python3 "$GITHUB_WORKSPACE/scripts/sync-models-table.py"
 
-GH="$RUNNER_TEMP/gh"
-REMOTE="https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
-if git clone --depth 1 --branch gh-pages "$REMOTE" "$GH"; then
+: "${RUNNER_TEMP:=/tmp}"
+mkdir -p "$RUNNER_TEMP"
+GH=$(mktemp -d "$RUNNER_TEMP/gh-pages.XXXXXX")
+ASKPASS=$(mktemp "$RUNNER_TEMP/git-askpass.XXXXXX")
+cleanup() {
+  rm -rf "$GH"
+  rm -f "$ASKPASS"
+}
+trap cleanup EXIT
+
+# 不把 token 拼进 remote URL：URL 会出现在 git 报错、进程表和日志里。
+# 用 GIT_ASKPASS 提供凭据，并关闭终端提示，认证失败时直接失败而不是等输入。
+export GH_TOKEN
+cat > "$ASKPASS" <<'EOF'
+#!/bin/sh
+case "$1" in
+  *Username*) printf '%s\n' "x-access-token" ;;
+  *Password*) printf '%s\n' "$GH_TOKEN" ;;
+  *)          printf '%s\n' "" ;;
+esac
+EOF
+chmod 700 "$ASKPASS"
+export GIT_ASKPASS="$ASKPASS"
+export GIT_TERMINAL_PROMPT=0
+
+REMOTE="https://github.com/${GITHUB_REPOSITORY}.git"
+GIT_TIMEOUT="${GIT_TIMEOUT:-120}"
+git_net() { timeout "$GIT_TIMEOUT" git "$@"; }
+
+clone_ok=0
+if git_net clone --depth 1 --branch gh-pages "$REMOTE" "$GH"; then
+  clone_ok=1
   echo "已有 gh-pages 分支"
-else
+fi
+
+if [ "$clone_ok" -ne 1 ]; then
+  # 区分“分支确实不存在”和“网络/认证失败”。只有 ls-remote 明确返回 2
+  # （no matching ref）才允许新建仓库，避免网络抖动时用空站点覆盖线上。
+  ls_rc=0
+  git_net ls-remote --exit-code --heads "$REMOTE" refs/heads/gh-pages >/dev/null 2>&1 || ls_rc=$?
+  if [ "$ls_rc" -ne 2 ]; then
+    echo "::error::无法确认 gh-pages 分支状态（ls-remote rc=$ls_rc），拒绝新建仓库" >&2
+    exit 1
+  fi
   echo "gh-pages 不存在，新建"
-  git init -b gh-pages "$GH"
+  rm -rf "$GH"
+  mkdir -p "$GH"
+  git init -b gh-pages "$GH" >/dev/null
   git -C "$GH" remote add origin "$REMOTE"
 fi
+
 cd "$GH"
 git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -87,7 +130,7 @@ for try in 1 2 3; do
     exit 0
   fi
   git commit -m "$MSG"
-  if git push origin gh-pages; then
+  if git_net push origin gh-pages; then
     break
   fi
   if [ "$try" = 3 ]; then
@@ -95,7 +138,7 @@ for try in 1 2 3; do
     exit 1
   fi
   echo "推送被拒，多半是并发构建先提交了，取最新重来"
-  git fetch --depth 1 origin gh-pages
+  git_net fetch --depth 1 origin gh-pages
   git reset --hard FETCH_HEAD
 done
 

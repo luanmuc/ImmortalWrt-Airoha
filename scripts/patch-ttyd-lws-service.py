@@ -7,19 +7,22 @@ ttyd binds/listens and then exits, producing ERR_CONNECTION_REFUSED in
 LuCI.  Put the patch in the feed package's patches directory; OpenWrt
 applies it while preparing the ttyd source tarball.
 
-The script is intentionally idempotent and a no-op when the feed package
-is absent or has moved to a different version.  Do not silently apply a
-1.7.7 patch to another version.
+The script is intentionally idempotent.  A missing ttyd package or a
+version other than 1.7.7 is a hard error: silently skipping the patch
+would let CI go green while ttyd regresses to "bind then exit".  Bump
+EXPECTED_VERSION together with the patch when the feed package moves.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import sys
 from pathlib import Path
 
 PATCH_NAME = "100-ttyd-lws-service-loop.patch"
+EXPECTED_VERSION = "1.7.7"
 
 
 def find_package(source_tree: Path) -> Path | None:
@@ -61,16 +64,25 @@ def main() -> int:
 
     package = find_package(source_tree)
     if package is None:
-        print("warning: ttyd feed package not found; skip ttyd lws patch")
-        return 0
+        if os.environ.get("TTYD_PATCH_ALLOW_MISSING") == "1":
+            print("warning: ttyd feed package not found; allowed by TTYD_PATCH_ALLOW_MISSING=1")
+            return 0
+        print(
+            "error: ttyd feed package not found; refusing to skip the "
+            "libwebsockets patch (set TTYD_PATCH_ALLOW_MISSING=1 only if "
+            "ttyd is intentionally not part of this build)",
+            file=sys.stderr,
+        )
+        return 1
 
     version = package_version(package / "Makefile")
-    if version != "1.7.7":
+    if version != EXPECTED_VERSION:
         print(
-            "warning: ttyd version is %r, expected 1.7.7; skip lws patch"
-            % version
+            "error: ttyd version is %r, expected %s; update the patch and "
+            "EXPECTED_VERSION before building" % (version, EXPECTED_VERSION),
+            file=sys.stderr,
         )
-        return 0
+        return 1
 
     patches_dir = package / "patches"
     patches_dir.mkdir(parents=True, exist_ok=True)

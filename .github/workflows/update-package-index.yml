@@ -38,10 +38,15 @@ env:
   REPO_BRANCH: master-airoha
   TZ: Asia/Shanghai
 
+concurrency:
+  group: update-package-index
+  cancel-in-progress: false
+
 jobs:
   Pages:
     if: ${{ !inputs.update_index }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
@@ -61,6 +66,7 @@ jobs:
   Index:
     if: ${{ inputs.update_index }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: write
 

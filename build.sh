@@ -98,6 +98,35 @@ sync_thirdparty_if_needed() {
     fi
 }
 
+# ttyd 1.7.7 只调用一次 lws_service()；libwebsockets 5.x 每次只推进一轮
+# 事件循环，结果 ttyd 绑定端口后立刻退出。补丁必须赶在 feeds install
+# 和编译之前落到 feed 包里，与 CI 的 Install Feeds 步骤顺序一致。
+apply_ttyd_lws_patch() {
+    [ -d "$SRC_DIR/feeds" ] || return 0
+    info "给 ttyd 安装 libwebsockets 5.x 事件循环补丁"
+    python3 "$REPO_ROOT/scripts/patch-ttyd-lws-service.py" "$SRC_DIR" || \
+        die "ttyd 补丁安装失败（版本不匹配或 package 缺失）"
+    # 复用旧 build_dir 时，仅新增 patches 文件不一定会触发重编；清掉 ttyd
+    # 自己的构建目录和安装戳，其他包不受影响。
+    for d in "$SRC_DIR"/build_dir/target-*/ttyd-1.7.7; do
+        [ -d "$d" ] || continue
+        info "清理旧 ttyd 构建目录: $d"
+        rm -rf "$d"
+    done
+    find "$SRC_DIR/staging_dir" -path '*stamp/.ttyd_installed' -delete 2>/dev/null || true
+}
+
+# 上游 sing-box 的 SING_BOX_BUILD_NAIVE_OUTBOUND 是 def_bool y 的隐藏符号，
+# .config 里的 is not set 会被 defconfig 重新按默认值打开，从而编 libcronet。
+# 必须在 feeds install / defconfig 前改 Makefile 默认值。
+apply_singbox_no_naive_patch() {
+    local makefile="$SRC_DIR/feeds/packages/net/sing-box/Makefile"
+    [ -f "$makefile" ] || die "未找到 sing-box Makefile（$makefile），无法关闭 NaiveProxy"
+    info "关闭 sing-box 的 NaiveProxy 隐藏默认值"
+    python3 "$REPO_ROOT/scripts/patch-singbox-no-naive.py" "$makefile" || \
+        die "sing-box NaiveProxy 补丁失败"
+}
+
 # 分阶段计时。首次编译一两个小时，事后想知道时间花在哪一段（下载慢还是编译慢），
 # 光有总耗时不够用，所以每段单独记一笔。
 SCRIPT_START="$(date +%s)"
@@ -271,6 +300,11 @@ esac
 
 [ -f "$REPO_ROOT/$CONFIG_FILE" ] || die "未找到配置文件 $REPO_ROOT/$CONFIG_FILE"
 [ -n "$SRC_DIR" ] || SRC_DIR="$(dirname "$REPO_ROOT")/openwrt-$BRANCH"
+SRC_DIR="$(realpath -m "$SRC_DIR")"
+case "$SRC_DIR" in
+    ""|"/"|"$REPO_ROOT") die "拒绝使用危险的源码目录: '$SRC_DIR'" ;;
+esac
+[ "$SRC_DIR" != "$(dirname "$REPO_ROOT")" ] || die "源码目录不能是工作区根目录: $SRC_DIR"
 
 info "分支 $BRANCH ／ 机型 $DEVICE ／ 变体 $VARIANT ／ 设备 $DEVICE_SYMBOL"
 info "配置 $CONFIG_FILE ／ 内存 $DRAM_SIZE ／ 并行 -j$JOBS"
@@ -442,6 +476,8 @@ if [ "$DO_UPDATE" = "1" ] || [ ! -d package/feeds/loong ]; then
     else
         warn "未找到 HomeProxy feed，跳过 HomeProxy 补丁"
     fi
+    apply_ttyd_lws_patch
+    apply_singbox_no_naive_patch
     ./scripts/feeds install -a
     # 官方 packages/luci 里也有 adguardhome / luci-app-adguardhome，和独立仓
     # 同名。feeds install -a 会先装官方版本，这里卸掉，再强制装独立仓版本。
@@ -462,37 +498,49 @@ else
     else
         warn "未找到 HomeProxy feed，跳过 HomeProxy 补丁"
     fi
-fi
-
-# ttyd 1.7.7 只调用一次 lws_service()；libwebsockets 5.1.0 每次只推进一轮
-# 事件循环，结果 ttyd 绑定端口后立刻退出，LuCI 终端报连接被拒绝。
-# 在 feeds 准备好之后、编译之前把事件循环补丁放进 ttyd 的 patches 目录。
-if [ -d "$SRC_DIR/feeds" ]; then
-    info "给 ttyd 安装 libwebsockets 5.x 事件循环补丁"
-    python3 "$REPO_ROOT/scripts/patch-ttyd-lws-service.py" "$SRC_DIR" || \
-        die "ttyd 补丁安装失败"
-    # 复用旧 build_dir 时，仅新增 patches 文件不一定会触发重编；清掉 ttyd
-    # 自己的构建目录和安装戳，其他包不受影响。
-    for d in "$SRC_DIR"/build_dir/target-*/ttyd-1.7.7; do
-        [ -d "$d" ] || continue
-        info "清理旧 ttyd 构建目录: $d"
-        rm -rf "$d"
-    done
-    find "$SRC_DIR/staging_dir" -path '*stamp/.ttyd_installed' -delete 2>/dev/null || true
+    apply_ttyd_lws_patch
+    apply_singbox_no_naive_patch
 fi
 
 # 构建仓 files/ 覆盖：与 CI 的 Apply Build Files 步骤保持一致。
 # 放在 feeds 安装之后、写入项目信息之前，打包阶段会以源码树 files/ 为准。
 if [ -d "$REPO_ROOT/files" ]; then
-    info "合并构建仓 files/ 覆盖"
-    # 先清掉上一次构建留下的覆盖文件，避免删除的脚本（如
-    # 45-flow-offload-off）在复用源码目录时继续残留。
-    rm -rf "$SRC_DIR/files"
+    info "合并构建仓 files/ 覆盖（保留源码树已有文件）"
+    # 不再 rm -rf 整个 files/：--no-update 时那里可能有用户自己的调试文件。
+    # 构建仓文件按同名覆盖，源码树独有的文件保留；删除构建仓文件不会自动
+    # 从源码树清理，复用旧树时如需彻底一致，请先手动清理或换新源码树。
     mkdir -p "$SRC_DIR/files"
     cp -a "$REPO_ROOT/files/." "$SRC_DIR/files/"
     if [ -d "$SRC_DIR/files/etc/uci-defaults" ]; then
         chmod +x "$SRC_DIR"/files/etc/uci-defaults/* 2>/dev/null || true
     fi
+fi
+
+# 隐藏 Argon 配置菜单：luci-theme-argon 通过 PKG_PROVIDES 声明自己就是
+# luci-app-argon-config，没有独立包可禁；用同名空 menu.d 对象覆盖菜单定义。
+if [ -d "$SRC_DIR/files" ]; then
+    mkdir -p "$SRC_DIR/files/usr/share/luci/menu.d"
+    printf '{}\n' > "$SRC_DIR/files/usr/share/luci/menu.d/luci-app-argon-config.json"
+fi
+
+# 隐藏空的插件菜单：luci-mod-system 是基础包不能删，读出菜单定义删掉
+# admin/system/plugins 这一项再覆盖回去。
+if [ -f "$SRC_DIR/feeds/luci/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json" ]; then
+    mkdir -p "$SRC_DIR/files/usr/share/luci/menu.d"
+    python3 - "$SRC_DIR/feeds/luci/modules/luci-mod-system/root/usr/share/luci/menu.d/luci-mod-system.json" \
+        "$SRC_DIR/files/usr/share/luci/menu.d/luci-mod-system.json" <<'PY'
+import json, sys
+src, dst = sys.argv[1], sys.argv[2]
+with open(src, encoding="utf-8") as f:
+    data = json.load(f)
+data.pop("admin/system/plugins", None)
+with open(dst, "w", encoding="utf-8") as f:
+    json.dump(data, f, ensure_ascii=False, indent=1)
+    f.write("\n")
+print("已隐藏空插件菜单，保留 %d 项" % len(data))
+PY
+else
+    warn "未找到 luci-mod-system.json，跳过隐藏空插件菜单"
 fi
 
 # 在默认 SSH banner 和 /usr/lib/os-release（procd 把 OPENWRT_RELEASE 报成
@@ -503,6 +551,12 @@ fi
 # 会在管理页上出现两次。
 info "写入项目信息"
 python3 "$REPO_ROOT/scripts/inject-author-info.py" "$SRC_DIR"
+
+# CONFIG_GDB 在 TOOLCHAINOPTS 未开时是隐藏符号，.config 里的 is not set
+# 会被 make defconfig 忽略，默认 y 仍会编 gdb。与 CI 一样改源码默认值。
+info "关闭工具链 GDB"
+python3 "$REPO_ROOT/scripts/patch-gdb-off.py" "$SRC_DIR/toolchain/Config.in" || \
+    die "工具链 GDB 关闭失败"
 stage_done "准备"
 
 # ---------------------------------------------------------------- 配置
@@ -607,6 +661,25 @@ for n in want["rm"]:
         print("    WARNING: %s 被其它已选软件包依赖，无法移除，仍会编入固件" % n)
 if miss:
     sys.exit("附加软件包未生效: %s\n包名可能拼错，或该分支没有这个包（defconfig 会静默丢弃）" % " ".join(miss))
+PY
+
+# 与 CI 的 Load Custom Configuration 硬检查保持一致：必需包缺失、
+# libcronet 被隐藏符号拉回、工具链 GDB 仍为 y，都在编译前失败。
+python3 - <<'PY'
+import re, sys
+cfg = open(".config", encoding="utf-8").read()
+required = ["luci-app-airoha-npu", "tar", "gzip", "xz-utils", "mount-utils"]
+missing = [n for n in required
+           if not re.search(r"^CONFIG_PACKAGE_%s=[ym]$" % re.escape(n), cfg, re.M)]
+if missing:
+    sys.exit("关键包未进入 .config（本地包依赖/扫描问题）: " + " ".join(missing))
+bad = [n for n in ("libcronet",)
+       if re.search(r"^CONFIG_PACKAGE_%s=[ym]$" % re.escape(n), cfg, re.M)]
+if bad:
+    sys.exit("不应进入固件的包仍被选中: " + " ".join(bad))
+if re.search(r"^CONFIG_GDB=y$", cfg, re.M):
+    sys.exit("CONFIG_GDB 仍为 y，工具链 GDB 关闭失败")
+print("关键包检查通过: " + " ".join(required))
 PY
 
 if [ "$CONFIG_ONLY" = "1" ]; then

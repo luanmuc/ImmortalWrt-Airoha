@@ -26,6 +26,9 @@ def main() -> int:
         print("usage: patch-gdb-off.py <path/to/toolchain/Config.in>", file=sys.stderr)
         return 2
     p = pathlib.Path(sys.argv[1])
+    if not p.is_file():
+        print(f"{p}: 文件不存在，无法关闭工具链 GDB", file=sys.stderr)
+        return 1
     text = p.read_text(encoding="utf-8")
     if NEW in text:
         print(f"{p}: GDB 已经是 default n，跳过")

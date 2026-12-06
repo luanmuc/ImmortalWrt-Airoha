@@ -12,7 +12,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,6 +22,13 @@ jobs:
           git clone --depth 1 -b master-airoha \
             https://github.com/luanmuc/immortalwrt.git openwrt
           echo "OPENWRT_PATH=$PWD/openwrt" >> $GITHUB_ENV
+
+      - name: Install Feeds(安装 feeds，让包集合接近真实构建)
+        run: |
+          cd "$OPENWRT_PATH"
+          [ -f feeds.conf ] || cp feeds.conf.default feeds.conf
+          timeout 600 ./scripts/feeds update -a
+          timeout 600 ./scripts/feeds install -a
 
       - name: Install Minimal Deps(最小依赖)
         run: |
@@ -53,7 +60,7 @@ jobs:
           cd $OPENWRT_PATH
           # 真正的编译会先跑 prepare-tmpinfo / syncconfig，这一步可能把
           # Kconfig 里不可见的符号删掉，所以要再验一次
-          make prepare-tmpinfo > /tmp/prep.log 2>&1 || true
+          make prepare-tmpinfo > /tmp/prep.log 2>&1
           echo "===== prepare 之后 .config 里的 CCACHE ====="
           grep -n 'CCACHE\|^CONFIG_DEVEL' .config || echo "!!! CCACHE/DEVEL 已被删除 !!!"
           echo "########## 第二次探针（syncconfig 之后） ##########"

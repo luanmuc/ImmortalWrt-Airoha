@@ -9,6 +9,9 @@ name: 上游漂移报告
 # 本流程刻意不改 upstream.lock：自动 bump 等于没有基线。它只负责告诉你该看哪里。
 
 on:
+  schedule:
+    # 每周一 01:00 UTC（北京时间 09:00）
+    - cron: '0 1 * * 1'
   workflow_dispatch:
 
 permissions:

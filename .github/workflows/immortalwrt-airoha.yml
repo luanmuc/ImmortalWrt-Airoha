@@ -101,11 +101,12 @@ env:
   # ccache 对象缓存上限。源码里写死 CCACHE_NOCOMPRESS=true（对象不压缩），
   # 全量编译实测 .ccache 约 3.2G，换配置/加包后峰值约 4-5G。
   # 配额分配（GitHub 每仓库 10G）：
-  #   dl    约 1.4G，源码 tarball，体积固定不增长
-  #   ccache 上限 7G，全量实测 3.2G，换配置/加包后峰值约 4-5G
-  # 合计上限 8.4G，留 1.6G 缓冲；且 GitHub 统计的是压缩后体积，
-  # 实际占用还会更小。设 7G 是天花板不是会占满，不会把 dl 挤掉。
-  CCACHE_MAXSIZE: 7G
+  #   dl      约 1.4G，源码 tarball，体积固定不增长
+  #   ccache  上限 5G，实测 3.2G，换配置/加包后峰值约 4-5G
+  #   Go/APT  约 1-2G，且旧 ccache 在新条目保存成功前仍会同时存在
+  # 合计上限约 7.4G，留 2G+ 缓冲；GitHub 统计压缩后体积，实际更小。
+  # 之前按 7G 算只留 1.6G，保存新一代 ccache 时容易触发配额驱逐。
+  CCACHE_MAXSIZE: 5G
   # 以下三条 rules.mk 里没有，只在 ccache 自己的文档和 WarpBuild 的指南里
   # 才提到，而它们正是命中率卡在 39.3% 的另一半原因：
   #  - COMPILERCHECK=content：按编译器二进制内容算哈希，默认的 mtime 方式
@@ -172,7 +173,7 @@ jobs:
         echo "已安装内存详细信息："
         echo -e "$(sudo lshw -short -C memory | grep GiB) \n"
         echo "--------------------------硬盘信息--------------------------"
-        echo "硬盘数量：$(ls /dev/sd* | grep -v [1-9] | wc -l)" && df -hT
+        echo "硬盘数量：$(lsblk -d -n -o NAME | grep -c '^sd' || true)" && df -hT
 
     - name: Prepare APT Cache(准备 APT 缓存)
       # actions/cache 以 runner 身份读写，apt 以 root 写。先把目录交给 runner，
@@ -981,6 +982,7 @@ jobs:
       # 存完由 Drop Old CCache 清掉更早的条目。
       id: cc
       if: env.CACHE_TOOLCHAIN == 'true'
+      continue-on-error: true
       uses: actions/cache/restore@v4
       with:
         path: ${{ github.workspace }}/openwrt/.ccache
@@ -1096,6 +1098,7 @@ jobs:
       # dl/ 里是各软件包的源码 tarball，与源码分支、工具链键绑定。
       # 命中后 make download 只补缺的，通常能省 3~8 分钟。
       id: dl-cache
+      continue-on-error: true
       uses: actions/cache/restore@v4
       with:
         path: ${{ env.OPENWRT_PATH }}/dl
@@ -1150,6 +1153,7 @@ jobs:
       # 源码 tarball 在 dl 缓存里，但编译对象没有；单独缓存这一层，
       # 让 golang-bootstrap 和 sing-box 的重复编译真正跳过。
       id: gocache
+      continue-on-error: true
       uses: actions/cache/restore@v4
       with:
         path: ${{ env.OPENWRT_PATH }}/tmp/go-build
@@ -1171,6 +1175,7 @@ jobs:
       # 必须在这里存，不能等 job 结束的 post 阶段：编译完分区已接近写满，
       # 在 post 阶段打包会报 "No space left on device"，整份缓存丢掉
       if: steps.dl-cache.outputs.cache-hit != 'true'
+      continue-on-error: true
       uses: actions/cache/save@v4
       with:
         path: ${{ env.OPENWRT_PATH }}/dl
@@ -1191,11 +1196,10 @@ jobs:
         echo "::endgroup::"
         for t in $PKG_VER_TARGETS; do
           echo "::group::$t"
-          make "$t/compile" -j"$JOBS" || {
+          if ! make "$t/compile" -j"$JOBS"; then
             echo "::error::$t 编译失败 —— 换的版本与 feed 里的 Makefile 不匹配，下面是单线程重跑的详细日志"
-            make "$t/compile" -j1 V=s
-            exit 1
-          }
+            make "$t/compile" -j1 V=s || exit 1
+          fi
           echo "::endgroup::"
         done
 
@@ -1441,7 +1445,7 @@ jobs:
       uses: actions/cache/save@v4
       with:
         path: ${{ github.workspace }}/openwrt/.ccache
-        key: ccache-${{ steps.tckey.outputs.archpkg }}-${{ github.run_id }}
+        key: ccache-${{ steps.tckey.outputs.archpkg }}-${{ github.run_id }}-${{ github.run_attempt }}
 
     - name: Verify CCache Saved(确认缓存真的存上了)
       # actions/cache/save 把 "No space left" 当 warning、步骤仍返回 success，
@@ -1451,7 +1455,7 @@ jobs:
       continue-on-error: true
       run: |
         set -u
-        key="ccache-${{ steps.tckey.outputs.archpkg }}-${{ github.run_id }}"
+        key="ccache-${{ steps.tckey.outputs.archpkg }}-${{ github.run_id }}-${{ github.run_attempt }}"
         echo "查 key: $key"
         for i in 1 2 3 4 5; do
           found=$(curl -s -H "Authorization: token $GH_TOKEN" \
@@ -1478,14 +1482,15 @@ jobs:
       run: |
         set -u
         keep="$KEEP"
+        prefix="ccache-${{ steps.tckey.outputs.archpkg }}-"
         echo "保留: $keep"
         # $GITHUB_TOKEN 不是 Actions 自动注入的环境变量，必须从 env 里取，
         # 之前直接写 $GITHUB_TOKEN 会 unbound variable，curl 压根没发出去过。
         # 用 jq 解析，比内联 python 少一层引号与缩进风险。
         ids=$(curl -s -H "Authorization: token $GH_TOKEN" \
           "https://api.github.com/repos/${{ github.repository }}/actions/caches?per_page=100" \
-          | jq -r --arg keep "$keep" \
-              '.actions_caches[] | select(.key | startswith("ccache-")) | select(.key != $keep) | .id')
+          | jq -r --arg keep "$keep" --arg prefix "$prefix" \
+              '.actions_caches[] | select(.key | startswith($prefix)) | select(.key != $keep) | .id')
         if [ -z "$ids" ]; then echo "没有需要清理的旧 ccache 条目"; fi
         for id in $ids; do
           code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
@@ -1495,7 +1500,7 @@ jobs:
         done
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        KEEP: ccache-${{ steps.tckey.outputs.archpkg }}-${{ github.run_id }}
+        KEEP: ccache-${{ steps.tckey.outputs.archpkg }}-${{ github.run_id }}-${{ github.run_attempt }}
 
     - name: Upload Build Log(上传编译日志)
       if: always()
@@ -1651,6 +1656,10 @@ jobs:
         BL2=$(ls -1 *-preloader.bin 2>/dev/null | head -n1 || true)
         FIP=$(ls -1 *-bl31-uboot.fip 2>/dev/null | head -n1 || true)
         if [ -z "$BL2" ] || [ -z "$FIP" ]; then
+          if [ "$DEVICE_VARIANT" = "ubi" ]; then
+            echo "::error::$VARIANT_LABEL 是 UBI 变体，但产物里缺少 preloader.bin 或 bl31-uboot.fip，不能发布不完整的引导套件"
+            exit 1
+          fi
           echo "::notice::$VARIANT_LABEL 变体保留原厂引导，没有 preloader/fip，跳过本步"
           exit 0
         fi
@@ -2057,21 +2066,23 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         RESULT: ${{ needs.Build.result }}
       run: |
-        set -u
+        set -euo pipefail
         REPO="${{ github.repository }}"
         SHA="${{ github.sha }}"
         SHORT="${SHA:0:7}"
         TITLE="构建失败 ${SHORT} (${RESULT})"
+        API="https://api.github.com/repos/$REPO"
+        CURL=(curl --fail-with-body -sS --retry 3 --retry-all-errors --max-time 30)
 
         # 同一个 commit 已经有未关闭的同类 issue 就不再重复开
-        EXIST=$(curl -s -H "Authorization: token $GH_TOKEN" \
-          "https://api.github.com/repos/$REPO/issues?state=open&per_page=50" \
-          | jq -r --arg t "$TITLE" '.[] | select(.title == $t) | .number' | head -1)
+        EXIST=$("${CURL[@]}" -H "Authorization: token $GH_TOKEN" \
+          "$API/issues?state=open&per_page=50" \
+          | jq -r --arg t "$TITLE" '[.[] | select(.title == $t) | .number][0] // empty')
         if [ -n "$EXIST" ]; then
           echo "已存在 issue #$EXIST，追加评论"
-          curl -s -o /dev/null -X POST -H "Authorization: token $GH_TOKEN" \
+          "${CURL[@]}" -o /dev/null -X POST -H "Authorization: token $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$REPO/issues/$EXIST/comments" \
+            "$API/issues/$EXIST/comments" \
             -d "{\"body\":\"又失败了一次：${{ github.server_url }}/$REPO/actions/runs/${{ github.run_id }}\"}"
           exit 0
         fi
@@ -2095,8 +2106,8 @@ jobs:
         # 剥掉 heredoc 带进来的缩进，否则正文会被 Markdown 当成代码块
         BODY=$(printf '%s\n' "$BODY" | sed 's/^        //')
 
-        curl -s -o /dev/null -X POST -H "Authorization: token $GH_TOKEN" \
+        "${CURL[@]}" -o /dev/null -X POST -H "Authorization: token $GH_TOKEN" \
           -H "Accept: application/vnd.github+json" \
-          "https://api.github.com/repos/$REPO/issues" \
+          "$API/issues" \
           -d "$(jq -n --arg t "$TITLE" --arg b "$BODY" '{title:$t, body:$b}')"
         echo "已开 issue: $TITLE"
