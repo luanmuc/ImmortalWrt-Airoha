@@ -13,8 +13,16 @@ apply() {
 	"$HELPER" "$1"
 	rc=$?
 	case "$rc" in
-	0) fw4 reload >/dev/null 2>&1 || return 1 ;;
-	1) ;;
+	0|1)
+		# 0=刚切换，1=UCI 已经是目标值。两种情况都要 reload：
+		# UCI 正确不代表 fw4 运行态正确（上次 reload 可能失败）。
+		# reload 失败时写回 1，避免代理已经起来但 NAT 仍是关的。
+		if ! fw4 reload >/dev/null 2>&1; then
+			"$HELPER" 1 >/dev/null 2>&1 || true
+			fw4 reload >/dev/null 2>&1 || true
+			return 1
+		fi
+		;;
 	*) return 1 ;;
 	esac
 	return 0

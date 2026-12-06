@@ -42,8 +42,11 @@ flow_offload_on_now() {
 	flow_offload_set 1
 	rc=$?
 	case "$rc" in
-	0) flow_offload_reload || return 1 ;;
-	1) ;;
+	0|1)
+		# 即使 UCI 已经是 1，也要 reload：上一次 fw4 reload 可能失败，
+		# 或者运行态被别的脚本改过；显式操作时以运行态为准。
+		flow_offload_reload || return 1
+		;;
 	*) return 1 ;;
 	esac
 	return 0
@@ -60,13 +63,20 @@ flow_offload_off_now() {
 	flow_offload_set 0
 	rc=$?
 	case "$rc" in
-	0) flow_offload_reload || {
+	0|1)
+		# 0=刚切换，1=UCI 已经是目标值。两种情况都要 reload：
+		# 上一次 reload 失败时，UCI 正确不代表运行态正确。
+		flow_offload_reload || {
 			flow_offload_mark 0
 			flow_offload_auto_on_now >/dev/null 2>&1
 			return 1
-		} ;;
-	1) ;;
-	*) flow_offload_mark 0; return 1 ;;
+		}
+		;;
+	*) flow_offload_mark 0
+		# helper 可能已经改了软件 offload、但在硬件/commit 阶段失败；
+		# 这里主动把 NAT 拉回目标状态，避免代理没起来、offload 却半关着。
+		flow_offload_auto_on_now >/dev/null 2>&1
+		return 1 ;;
 	esac
 	return 0
 }

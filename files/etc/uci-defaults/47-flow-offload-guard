@@ -6,7 +6,11 @@
 # 首次刷机/升级先落一个安全默认：代理没运行前 flow offload 应当是开的。
 # 这里只写 UCI，不在这里 reload；本次启动稍后的 firewall 服务会按 1/1 加载。
 # 如果用户显式关掉自动切换，则完全不动他的防火墙设置。
-if [ "$(uci -q get homeproxy.config.flow_offload_auto)" != "0" ]; then
-	/usr/lib/homeproxy-flow-offload.sh 1 >/dev/null 2>&1 || true
-fi
+# 不用 config_get_bool：uci-defaults 是直接由 /bin/sh 执行的，不保证
+# /lib/functions.sh 已加载；这里按 UCI 布尔值手工归一化即可。
+auto="$(uci -q get homeproxy.config.flow_offload_auto 2>/dev/null || true)"
+case "$auto" in
+	0|false|off|no|disabled) ;;
+	*) /usr/lib/homeproxy-flow-offload.sh 1 >/dev/null 2>&1 || true ;;
+esac
 exit 0
