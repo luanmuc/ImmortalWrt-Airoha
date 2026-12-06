@@ -718,6 +718,10 @@ jobs:
         grep -q "^src-link loong " feeds.conf || \
           echo "src-link loong $GITHUB_WORKSPACE/packages" >> feeds.conf
         ./scripts/feeds update -a
+        # ttyd 1.7.7 只调用一次 lws_service()；libwebsockets 5.1.0 每次只推进
+        # 一轮事件循环，导致 ttyd 绑定 7681 后立刻退出，LuCI 终端连接被拒绝。
+        # 必须在 feeds install / 编译之前把补丁放进 feed 包。
+        python3 "$GITHUB_WORKSPACE/scripts/patch-ttyd-lws-service.py" "$OPENWRT_PATH"
         # HomeProxy 默认会在启动时改 dnsmasq 上游；本固件由 AdGuardHome 持有
         # dnsmasq，所以在 feeds install 前给它加 dnsmasq_redirect 开关并默认关闭。
         python3 "$GITHUB_WORKSPACE/scripts/patch-homeproxy-dnsmasq.py" \

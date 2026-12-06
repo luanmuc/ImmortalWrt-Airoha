@@ -464,6 +464,23 @@ else
     fi
 fi
 
+# ttyd 1.7.7 只调用一次 lws_service()；libwebsockets 5.1.0 每次只推进一轮
+# 事件循环，结果 ttyd 绑定端口后立刻退出，LuCI 终端报连接被拒绝。
+# 在 feeds 准备好之后、编译之前把事件循环补丁放进 ttyd 的 patches 目录。
+if [ -d "$SRC_DIR/feeds" ]; then
+    info "给 ttyd 安装 libwebsockets 5.x 事件循环补丁"
+    python3 "$REPO_ROOT/scripts/patch-ttyd-lws-service.py" "$SRC_DIR" || \
+        die "ttyd 补丁安装失败"
+    # 复用旧 build_dir 时，仅新增 patches 文件不一定会触发重编；清掉 ttyd
+    # 自己的构建目录和安装戳，其他包不受影响。
+    for d in "$SRC_DIR"/build_dir/target-*/ttyd-1.7.7; do
+        [ -d "$d" ] || continue
+        info "清理旧 ttyd 构建目录: $d"
+        rm -rf "$d"
+    done
+    find "$SRC_DIR/staging_dir" -path '*stamp/.ttyd_installed' -delete 2>/dev/null || true
+fi
+
 # 构建仓 files/ 覆盖：与 CI 的 Apply Build Files 步骤保持一致。
 # 放在 feeds 安装之后、写入项目信息之前，打包阶段会以源码树 files/ 为准。
 if [ -d "$REPO_ROOT/files" ]; then
