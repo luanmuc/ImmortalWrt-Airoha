@@ -696,9 +696,11 @@ jobs:
         # 而编译、打包、manifest 全都正常 —— 又一个「编得过、装得上、就是不工作」。
         # npu 包出树时就丢过一次执行位（老分支源码树里那份是 755）。
         bad=""
-        for f in $(find "$GITHUB_WORKSPACE/packages" -type f \
-                        -path '*/root/usr/libexec/rpcd/*' -o \
-                        -type f -path '*/root/etc/init.d/*' 2>/dev/null); do
+        for f in $(find "$GITHUB_WORKSPACE/packages" "$GITHUB_WORKSPACE/files" -type f \
+                        \( -path '*/root/usr/libexec/rpcd/*' -o \
+                           -path '*/etc/init.d/*' -o \
+                           -path '*/etc/uci-defaults/*' -o \
+                           -name '*.sh' \) 2>/dev/null); do
           [ -x "$f" ] || bad="$bad ${f#$GITHUB_WORKSPACE/}"
         done
         if [ -n "$bad" ]; then
