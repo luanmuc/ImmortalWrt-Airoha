@@ -1,0 +1,18 @@
+#!/bin/sh
+# Older firmware could have both /etc/config/watchcat and system.watchcat.
+# The package's migrate-watchcat adds a new section but does not remove the
+# old one, so an old enabled=1 reboot mode could survive an upgrade.  If more
+# than one section exists, disable all of them; the user can re-enable one
+# deliberately after inspecting the merged config.
+[ -f /etc/config/watchcat ] || exit 0
+
+sections="$(uci show watchcat 2>/dev/null | sed -n 's/^\(watchcat\.[^=]*\)=watchcat$/\1/p')"
+count="$(printf '%s\n' "$sections" | grep -c .)"
+[ "$count" -gt 1 ] || exit 0
+
+for section in $sections; do
+	uci set "$section.enabled=0"
+done
+uci commit watchcat
+logger -t watchcat-guard "detected $count watchcat sections; disabled all to avoid an unintended reboot"
+exit 0

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Build 61 and later: an older firmware's 98-ttyd-safe-default may have left
+# ttyd.@ttyd[0].enable=0 in /etc/config/ttyd.  sysupgrade keeps all of
+# /etc/config, so deleting the old first-boot script does not undo that value.
+#
+# Only migrate the empty-root-password debug setup.  Once root has a password,
+# this script leaves an explicit disable alone.
+[ -f /etc/config/ttyd ] || exit 0
+
+root_hash="$(awk -F: '$1 == "root" { print $2; exit }' /etc/shadow 2>/dev/null)"
+[ -z "$root_hash" ] || exit 0
+
+enabled="$(uci -q get ttyd.@ttyd[0].enable)"
+[ "$enabled" = "0" ] || exit 0
+
+uci set ttyd.@ttyd[0].enable='1'
+uci commit ttyd
+logger -t ttyd-migrate "empty root password; restored ttyd enable=1"
+exit 0
