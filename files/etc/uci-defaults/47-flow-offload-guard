@@ -1,0 +1,12 @@
+#!/bin/sh
+# The overlay init script is not enabled automatically; create rc.d links once.
+[ -x /etc/init.d/zz-flow-offload-guard ] || exit 0
+/etc/init.d/zz-flow-offload-guard enable
+
+# 首次刷机/升级先落一个安全默认：代理没运行前 flow offload 应当是开的。
+# 这里只写 UCI，不在这里 reload；本次启动稍后的 firewall 服务会按 1/1 加载。
+# 如果用户显式关掉自动切换，则完全不动他的防火墙设置。
+if [ "$(uci -q get homeproxy.config.flow_offload_auto)" != "0" ]; then
+	/usr/lib/homeproxy-flow-offload.sh 1 >/dev/null 2>&1 || true
+fi
+exit 0

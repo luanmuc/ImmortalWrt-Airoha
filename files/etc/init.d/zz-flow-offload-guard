@@ -1,0 +1,48 @@
+#!/bin/sh /etc/rc.common
+# Fallback after HomeProxy start: keep flow offload on unless a client instance
+# is marked active. This covers a disabled/uninstalled HomeProxy init.
+START=99
+STOP=01
+
+HELPER="/usr/lib/homeproxy-flow-offload.sh"
+MARK="/var/run/homeproxy/flow_offload.client"
+
+apply() {
+	local rc
+	[ -x "$HELPER" ] || return 1
+	"$HELPER" "$1"
+	rc=$?
+	case "$rc" in
+	0) fw4 reload >/dev/null 2>&1 || return 1 ;;
+	1) ;;
+	*) return 1 ;;
+	esac
+	return 0
+}
+
+start() {
+	local auto enabled node routing_mode
+
+	# 和 HomeProxy 使用同一套 UCI 布尔解析，避免 enabled=true/on 这类
+	# 合法写法被当成“服务未开启”而误开 NAT 加速。
+	config_load homeproxy
+	config_get_bool auto "config" "flow_offload_auto" "1"
+	if [ "$auto" = "0" ]; then
+		rm -f "$MARK"
+		return 0
+	fi
+
+	config_get_bool enabled "config" "enabled" "0"
+	config_get routing_mode "config" "routing_mode" "bypass_mainland_china"
+	if [ "$routing_mode" = "custom" ]; then
+		config_get node "routing" "default_outbound" "nil"
+	else
+		config_get node "config" "main_node" "nil"
+	fi
+	if [ "$enabled" = "1" ] && [ -n "$node" ] && [ "$node" != "nil" ] && [ -f "$MARK" ]; then
+		apply 0
+	else
+		rm -f "$MARK"
+		apply 1
+	fi
+}

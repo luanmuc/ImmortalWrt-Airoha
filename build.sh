@@ -468,6 +468,9 @@ fi
 # 放在 feeds 安装之后、写入项目信息之前，打包阶段会以源码树 files/ 为准。
 if [ -d "$REPO_ROOT/files" ]; then
     info "合并构建仓 files/ 覆盖"
+    # 先清掉上一次构建留下的覆盖文件，避免删除的脚本（如
+    # 45-flow-offload-off）在复用源码目录时继续残留。
+    rm -rf "$SRC_DIR/files"
     mkdir -p "$SRC_DIR/files"
     cp -a "$REPO_ROOT/files/." "$SRC_DIR/files/"
     if [ -d "$SRC_DIR/files/etc/uci-defaults" ]; then
