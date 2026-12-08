@@ -1,0 +1,5 @@
+# 第三方 apk 源：kenzok8（dllkids / down.dllkids.xyz）
+# 只覆盖 25.12 / aarch64_cortex-a53；换到 26.x 时必须同步改这里的路径。
+# 公钥随镜像注入：/etc/apk/keys/dllkids-feed.pub.pem
+# 停用：注释下面一行后执行 apk update 即可，不需要删公钥。
+https://down.dllkids.xyz/openwrt-feed/25.12/aarch64_cortex-a53/packages.adb

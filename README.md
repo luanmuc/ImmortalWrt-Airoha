@@ -34,6 +34,22 @@ uci commit ttyd
 /etc/init.d/ttyd disable
 ```
 
+## 第三方 apk 源（kenzok8 / dllkids）
+
+镜像里预置了 kenzok8 的 apk 源（`down.dllkids.xyz`），装第三方插件不用再手工加源装公钥：
+
+- 源写在 `files/etc/apk/repositories.d/customfeeds.list`：
+  `https://down.dllkids.xyz/openwrt-feed/25.12/aarch64_cortex-a53/packages.adb`
+- 公钥在 `files/etc/apk/keys/dllkids-feed.pub.pem`，sha256 `ea9dd08b…`
+- 构建后可用 `scripts/verify-apk-feed-rootfs.sh <rootfs>` 校验公钥指纹、源行数和占位注释有没有被盖掉
+
+几个边界：
+
+- 这条源只对应 25.12 分支和 `aarch64_cortex-a53`。上游切到 26.x 后目录会变，需要同步改 `customfeeds.list` 里的路径。
+- 公钥进镜像等于长期信任这把 key 签的包。不想用就注释掉 `customfeeds.list` 里那一行再 `apk update`，公钥留着不影响别的源。
+- 源里带 `kmod-*` 的包是按作者内核编的，和本仓自编译的 `6.18.x` 不保证 ABI 一致，装之前先看依赖；纯二进制和 LuCI 包不受影响。
+- `files/` 在打包最后一步覆盖进镜像，sysupgrade 刷整包会自动带上，不需要额外写 `/etc/sysupgrade.conf`。
+
 ## 选哪个变体
 
 固件分两种分区布局，Release 标题里带着，例如 `XG-040G-MD-ubi-auto-20260906-58`。
