@@ -100,7 +100,7 @@
 		compatible = "gpio-keys";
 
 		button-0 {
-			gpios = <0x11 0x00 0x01>;
+			gpios = <0x16 0x00 0x01>;
 			label = "reset";
 			linux,code = <0x198>;
 		};
@@ -110,39 +110,52 @@
 		compatible = "gpio-leds";
 
 		led-0 {
-			gpios = <0x11 0x11 0x01>;
+			gpios = <0x16 0x11 0x01>;
 			label = "green:power";
+			phandle = <0x11>;
 		};
 
 		led-1 {
-			gpios = <0x11 0x12 0x01>;
+			gpios = <0x16 0x12 0x01>;
 			label = "green:wan";
+			phandle = <0x12>;
 		};
 
 		led-2 {
-			gpios = <0x11 0x13 0x01>;
+			gpios = <0x16 0x13 0x01>;
 			label = "red:wan";
 		};
 
 		led-3 {
-			gpios = <0x11 0x14 0x01>;
+			gpios = <0x16 0x14 0x01>;
 			label = "green:wan-online";
+			phandle = <0x13>;
 		};
 
 		led-4 {
-			gpios = <0x11 0x22 0x01>;
+			gpios = <0x16 0x22 0x01>;
 			label = "green:usb-2";
+			phandle = <0x15>;
 		};
 
 		led-5 {
-			gpios = <0x11 0x23 0x01>;
+			gpios = <0x16 0x23 0x01>;
 			label = "green:usb-1";
+			phandle = <0x14>;
 		};
 	};
 
 	memory@80000000 {
 		device_type = "memory";
 		reg = <0x00 0x80000000 0x00 0x20000000>;
+	};
+
+	options {
+
+		u-boot {
+			compatible = "u-boot,config";
+			httpd-chase-leds = <0x11 0x12 0x13 0x14 0x15>;
+		};
 	};
 
 	oscillator {
@@ -478,7 +491,7 @@
 				interrupt-controller;
 				interrupt-parent = <0x01>;
 				interrupts = <0x00 0x1a 0x04>;
-				phandle = <0x11>;
+				phandle = <0x16>;
 			};
 		};
 	};
