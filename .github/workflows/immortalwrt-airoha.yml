@@ -2018,7 +2018,7 @@ jobs:
           - 📐 设备定义：`${{ env.DEVICE_SYMBOL }}`
           - 💻 目标分支：${{ env.REPO_BRANCH }}
           - ⚽ 固件源码: ${{ env.REPO_URL }}
-          - 🌐 默认地址: 192.168.1.1
+          - 🌐 默认地址: ${{ env.LAN_IP || '192.168.1.1' }}
           - 🔑 默认密码: 无
           ### 💾 分区布局与刷机方式
           ${{ env.LAYOUT_NOTE }}
