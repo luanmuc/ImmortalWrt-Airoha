@@ -1,9 +1,12 @@
 # 自定义软件包
 
-两款机型各有一份配置，改包需**两份都改**（除 target 段外内容一致）：
+五款机型各有一份配置，改包时至少同步受影响的配置；共通包建议**五份一起改**：
 
 * XG-040G-MD —— [`config/xg-040g-md-master.config`](../config/xg-040g-md-master.config)
 * XG-040G-MF —— [`config/xg-040g-mf-master.config`](../config/xg-040g-mf-master.config)
+* XG-040G-TF —— [`config/xg-040g-tf-master.config`](../config/xg-040g-tf-master.config)
+* ZNXT ZN504XG-D —— [`config/zn504xg-d-master.config`](../config/zn504xg-d-master.config)
+* FiberHome HG5382A —— [`config/hg5382a-master.config`](../config/hg5382a-master.config)
 
 编辑后提交即可，依赖由 `make defconfig` 自动补全。当前已内置：
 
@@ -12,7 +15,7 @@
 * **诊断工具**：tcpdump-mini、iperf3、mtr-json、bind-dig、lsof、iftop、conntrack、htop、stress-ng
 * **系统**：Argon 主题、attendedsysupgrade、apk 包管理界面、USB 存储与 extroot、中文语言包、scp/sftp（`openssh-sftp-server`，dropbear 自己不提供 SFTP 子系统，不装它 `scp` 用不了）
 
-**默认不带代理与去广告。** Passwall、OpenClash、AdGuardHome、SmartDNS 都很个人化，而且是体积的绝对大头——它们带的 sing-box(14.3 MB)、xray-core(10.4 MB)、adguardhome(10.9 MB)、openclash(7.8 MB)、geoview(2.8 MB) 五项就占了原固件的八成。拿掉之后固件从 **54 MB 降到约 12 MB**，基本等于"[官方默认包](https://downloads.immortalwrt.org/snapshots/targets/airoha/an7581/profiles.json) + LuCI 中文界面 + USB/extroot + 诊断工具"。
+**五份配置里只有 XG-040G-MD 默认带 AdGuardHome；其余默认不带代理与去广告。** Passwall、OpenClash、AdGuardHome、SmartDNS 都很个人化，而且是体积的绝对大头——它们带的 sing-box(14.3 MB)、xray-core(10.4 MB)、adguardhome(10.9 MB)、openclash(7.8 MB)、geoview(2.8 MB) 五项就占了原固件的八成。拿掉之后固件从 **54 MB 降到约 12 MB**，基本等于"[官方默认包](https://downloads.immortalwrt.org/snapshots/targets/airoha/an7581/profiles.json) + LuCI 中文界面 + USB/extroot + 诊断工具"。
 
 需要的人去[选包页](#临时加装软件包选包页)勾上，重编一次即可。要搜的名字：
 

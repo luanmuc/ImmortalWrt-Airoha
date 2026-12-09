@@ -420,6 +420,11 @@ jobs:
         VERSION_INFO=$(git show -s --date=short --format="提交: %an<br/>时间: %cd<br/>内容: %s<br/>hash: %H")
         echo "VERSION_INFO=$VERSION_INFO" >> $GITHUB_ENV
 
+    - name: Patch Board Network(修正 MD WAN 口映射)
+      # 02_network 不再整文件覆盖到 files/：那样会盖掉上游同名文件，
+      # watch 报出的上游改动进不了固件。改成源码补丁，上游变了会直接失败。
+      run: python3 "$GITHUB_WORKSPACE/scripts/patch-airoha-board-network.py" "$OPENWRT_PATH"
+
     - name: Redirect Runner Temp To Build Volume(缓存临时目录移到构建盘)
       # 根分区常年只剩 1.3G；actions/cache 默认把 cache.tzst 写到
       # /home/runner/work/_temp（根分区），.ccache 一压缩就 No space。

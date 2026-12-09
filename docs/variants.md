@@ -1,6 +1,6 @@
 # 设备变体（分区布局与刷机方式）
 
-实质是**两种分区布局**。`Run workflow` 时用 **device_variant** 输入选择，workflow 会自动改写 `.config` 的设备符号；两款机型（XG-040G-MD / XG-040G-MF）的变体完全相同。
+实质是**两种分区布局**。`Run workflow` 时用 **device_variant** 输入选择，workflow 会自动改写 `.config` 的设备符号；XG-040G-MD / XG-040G-MF 两款可选 `ubi` / `stock`，XG-040G-TF、ZNXT ZN504XG-D、FiberHome HG5382A 目前只有 `ubi` 布局。五款机型的配置都在 `config/` 下，CI 当前只启用 MD（见 [README](../README.md)）。
 
 新刷请用 **`ubi`（本项目 OpenWrt U-Boot，带 Airoha Web U-Boot 网页救砖）**。同一套分区布局也能用上游官方 UBI U-Boot 引导，只是没有网页救砖。
 
@@ -11,7 +11,7 @@
 
 Release 的标题、正文与 tag 都会标出本次用的机型与变体，例如 `XG-040G-MD-ubi-auto-20260906-58`。
 
-第三方引导 `tcboot.bin` 的变体已经移除，旧仓库 [ImmortalWrt-XG-040G-MD](https://github.com/luanmuc/ImmortalWrt-Airoha) 的 `master-XG-040G-MD` 分支还编得出来，也留着对它的二进制分析，这里不再展开。
+第三方引导 `tcboot.bin` 的变体已经移除，旧仓库 `ImmortalWrt-XG-040G-MD`（已 404，不再提供链接）的 `master-XG-040G-MD` 分支还编得出来，也留着对它的二进制分析，这里不再展开。
 
 ## `stock` —— 寄生原厂分区，唯一可回退
 

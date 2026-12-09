@@ -1,18 +1,27 @@
 #!/bin/sh
-# Older firmware could have both /etc/config/watchcat and system.watchcat.
-# The package's migrate-watchcat adds a new section but does not remove the
-# old one, so an old enabled=1 reboot mode could survive an upgrade.  If more
-# than one section exists, disable all of them; the user can re-enable one
-# deliberately after inspecting the merged config.
+# Older firmware stored Watchcat as a `config watchcat` section inside
+# /etc/config/system.  The package's migrate-watchcat copies it into
+# /etc/config/watchcat and should remove the old section; if it did not,
+# remove only that legacy section here.
+#
+# Do NOT disable multiple sections in /etc/config/watchcat: the UI supports
+# several independent rules, and disabling all of them would silently break
+# a legitimate configuration.  Only remove the legacy system.watchcat entry.
+[ -f /etc/config/system ] || exit 0
 [ -f /etc/config/watchcat ] || exit 0
 
-sections="$(uci show watchcat 2>/dev/null | sed -n 's/^\(watchcat\.[^=]*\)=watchcat$/\1/p')"
-count="$(printf '%s\n' "$sections" | grep -c .)"
-[ "$count" -gt 1 ] || exit 0
+# Without a usable new config, deleting the legacy section would lose the
+# only configuration; leave it for migrate-watchcat to handle.
+new_sections="$(uci -q show watchcat 2>/dev/null | sed -n 's/^\(watchcat\.[^=]*\)=watchcat$/\1/p')"
+[ -n "$new_sections" ] || exit 0
 
-for section in $sections; do
-	uci set "$section.enabled=0"
+legacy="$(uci -q show system 2>/dev/null | sed -n 's/^\(system\.[^=]*\)=watchcat$/\1/p')"
+[ -n "$legacy" ] || exit 0
+
+count="$(printf '%s\n' "$legacy" | grep -c .)"
+for section in $legacy; do
+	uci -q delete "$section" || exit 0
 done
-uci commit watchcat
-logger -t watchcat-guard "detected $count watchcat sections; disabled all to avoid an unintended reboot"
+uci commit system
+logger -t watchcat-guard "removed $count legacy system.watchcat section(s); kept /etc/config/watchcat rules untouched"
 exit 0

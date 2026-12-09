@@ -48,13 +48,13 @@ Partition map and flash method: [Device variants](docs/variants.md).
 This repo holds the build configs, CI, web pages, and package picker; self-maintained plugins such as NPU, Jianguoyun Backup, Systools, and AdGuardHome are pulled from their own repositories at build time. Firmware source is the `master-airoha` branch of [luanmuc/immortalwrt](https://github.com/luanmuc/immortalwrt) (immortalwrt `master`, kernel 6.18). Device support and the U-Boot patches live in that tree.
 
 1. Fork this repo and enable Actions.
-2. `Actions → ImmortalWrt-Airoha → Run workflow`. The model defaults to `all` (every model in parallel). A single model is `xg-040g-md` / `xg-040g-mf` / `xg-040g-tf` / `zn504xg-d` / `hg5382a`. Then pick a variant. Memory size defaults to [auto](docs/variants.md#内存容量). Leave it.
+2. `Actions → ImmortalWrt-Airoha → Run workflow`. **The current CI matrix only builds `xg-040g-md`.** The configs for `xg-040g-mf` / `xg-040g-tf` / `zn504xg-d` / `hg5382a` and `build.sh -D` already support them, but you must add the model to the workflow's `matrix.device` before Actions will build it. Then pick a variant. Memory size defaults to [auto](docs/variants.md#内存容量). Leave it.
 3. Firmware is ready in about 1–2 hours. Where it goes depends on the publish mode:
    - `auto` (default): a `master-airoha` build on `main` is published to this repo's Releases. Other branches upload an Artifact only.
    - `prerelease`: a Release marked pre-release. It does not replace Latest, and it does not show up in the guide's download list.
    - `artifact`: Artifact only, for a custom build. Download it from the bottom of that run (GitHub login required). Kept for 30 days.
 
-A spare Linux machine can build with `./build.sh`. The arguments match `Run workflow`. See [Local build](docs/local-build.md).
+A spare Linux machine can build with `./build.sh`. The arguments match `Run workflow` inputs; `-D` additionally supports five models. See [Local build](docs/local-build.md).
 
 ## Docs
 
@@ -85,7 +85,7 @@ The pages below are in Chinese.
 ## Credits
 
 - The build script started from [dalutou/OpenWrt-for-XG-040G-MD](https://github.com/dalutou/OpenWrt-for-XG-040G-MD). The 25.12 line came from a tested snapshot by [fzs209](https://github.com/fzs209). Both have been rewritten heavily since.
-- The predecessor is [ImmortalWrt-XG-040G-MD](https://github.com/luanmuc/ImmortalWrt-Airoha). Full history, the 25.12 line, and the tcboot variant stay there and are no longer updated. This repo starts from one commit. The license is still MIT, and the original copyright notices stay.
+- The predecessor `ImmortalWrt-XG-040G-MD` is no longer reachable (404), so there is no link: full history, the 25.12 line, and the tcboot variant stay there and are no longer updated. This repo starts from one commit. The license is still MIT, and the original copyright notices stay.
 - Firmware source [luanmuc/immortalwrt](https://github.com/luanmuc/immortalwrt) is a fork of upstream [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt). Device support sits on upstream master.
 - Flash: upstream kernel 6.18 supports SkyHigh S35ML02G300 and Fudan Micro FM25G01B / FM25G02B. Official UBI U-Boot (2026.07) ships SkyHigh only. Patches `120` and `121` for the Fudan parts are in the source tree.
 - The NPU firmware load error (`Direct firmware load for airoha/en7581_npu_rv32.bin failed with error -2`) is fixed following [this write-up](https://github.com/xiangtailiang/OpenWrt-for-XG-040G-MD/blob/main/docs/npu-firmware-load.md).

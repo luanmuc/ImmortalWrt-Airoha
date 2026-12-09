@@ -117,6 +117,36 @@ apply_ttyd_lws_patch() {
     find "$SRC_DIR/staging_dir" -path '*stamp/.ttyd_installed' -delete 2>/dev/null || true
 }
 
+# 02_network 以前整文件放在 files/ 里，打包时会盖掉上游同名文件；
+# watch 报的上游改动进不了固件。改成对源码树的补丁，上游改这个文件时
+# 补丁会打不上，构建直接失败，watch 也不会被整文件覆盖误导。
+BOARD_02_NETWORK_APPLIED=0
+cleanup_board_02_network_patch() {
+    # 只还原本脚本刚刚打上的补丁；如果补丁在本次启动前就存在（例如上次被
+    # SIGKILL），不碰它，避免把用户自己的 02_network 改动一起 checkout 掉。
+    [ "$BOARD_02_NETWORK_APPLIED" = "1" ] || return 0
+    git -C "$SRC_DIR" checkout -q -- \
+        target/linux/airoha/an7581/base-files/etc/board.d/02_network \
+        2>/dev/null || true
+}
+
+apply_board_02_network_patch() {
+    info "给 02_network 打 XG-040G-MD WAN 映射补丁"
+    if git -C "$SRC_DIR" diff --quiet -- \
+        target/linux/airoha/an7581/base-files/etc/board.d/02_network 2>/dev/null; then
+        # 先挂 cleanup 再打补丁：即使脚本只写了一半就失败，退出时也能还原。
+        BOARD_02_NETWORK_APPLIED=1
+        trap cleanup_board_02_network_patch EXIT
+        python3 "$REPO_ROOT/scripts/patch-airoha-board-network.py" "$SRC_DIR" || \
+            die "02_network 补丁失败（上游文件结构变化或源码树不干净）"
+    else
+        # 已有改动：patch 脚本若是本项目的补丁会报 already present；若是用户
+        # 自己的改动且 hunk 冲突，脚本会失败，不会静默覆盖。
+        python3 "$REPO_ROOT/scripts/patch-airoha-board-network.py" "$SRC_DIR" || \
+            die "02_network 补丁失败（上游文件结构变化或源码树不干净）"
+    fi
+}
+
 # 上游 sing-box 的 SING_BOX_BUILD_NAIVE_OUTBOUND 是 def_bool y 的隐藏符号，
 # .config 里的 is not set 会被 defconfig 重新按默认值打开，从而编 libcronet。
 # 必须在 feeds install / defconfig 前改 Makefile 默认值。
@@ -323,7 +353,7 @@ AVAIL_GB=$(( $(df -Pk "$CHECK_DIR" | awk 'NR==2{print $4}') / 1024 / 1024 ))
 # -------------------------------------------------------------- 获取源码
 
 if [ ! -d "$SRC_DIR/.git" ]; then
-    info "克隆源码（补丁已内置在分支中，不需要另外打补丁）"
+    info "克隆源码（上游补丁已内置在分支中，本仓库的 02_network 补丁随后应用）"
     git clone "$REPO_URL" -b "$BRANCH" "$SRC_DIR"
     DO_UPDATE=1    # 新树必须装 feeds
 else
@@ -435,6 +465,9 @@ PY
 fi
 
 # ---------------------------------------------------------------- feeds
+
+# 上游 02_network 的 WAN 映射补丁必须先于 feeds / 编译；它不依赖 feeds。
+apply_board_02_network_patch
 
 # 单包插件从各自独立仓库拉取，不随构建仓提交；--no-update 时沿用当前副本。
 sync_plugin_if_needed "luci-app-airoha-npu" "$NPU_REPO_URL" "$NPU_REPO_REF"

@@ -28,5 +28,5 @@ package/boot/uboot-tools/uboot-envtools/files/airoha_an7581
 # ── base-files ────────────────────────────────────────────────────────────
 # 90_xg-040g-md_mac 在 preinit 阶段跑，与升级流程、失效保护网络都有交互
 target/linux/airoha/an7581/base-files/lib/upgrade/platform.sh
-# 本项目改了同目录的 01_leds；02_network 已还原为上游原样但仍被依赖
-target/linux/airoha/an7581/base-files/etc/board.d/02_network
+# 本项目改了同目录的 01_leds；02_network 由 patches/airoha/100-board-02-network-wan.patch
+# 修改，补丁打不上会让构建失败，不再列入 watch（上游改动仍会被补丁暴露）。

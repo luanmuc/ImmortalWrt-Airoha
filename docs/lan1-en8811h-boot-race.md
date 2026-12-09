@@ -69,6 +69,8 @@ Airoha EN8811H mt7530-0:0f: MD32 firmware version: 25062302
 
 `board.d/02_network` 把 lan1~lan4 都放进 LAN 桥，`02_network`、`01_leds` 的机型分支都正确，日志显示 `lan1` 进了 forwarding 状态。
 
+> 注：这是当时排查时的网络配置；现在 MD 的 `02_network` 已把 lan1 设为 WAN、lan2~4 为 LAN（见 `patches/airoha/100-board-02-network-wan.patch`），本节只说明当时排除了“网络配置错误”这一项。
+
 ### 4. 极性反转 ❌
 
 EN8811H 支持 `rx-polarity` / `tx-polarity`（旧名 `airoha,pnswap-rx/tx`，见内核补丁 `785-v7.0-07`）。本项目的 dtsi 没有声明这两项，而同一份 dtsi 上 MD 在 2.5G 下工作正常，说明默认极性是对的。

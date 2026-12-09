@@ -75,13 +75,13 @@ uci commit ttyd
 本仓库只放编译配置、CI、网页和选包工具；NPU、坚果云、工具箱和 AdGuardHome 等自维护插件在编译时从各自独立仓库拉取。固件源码在 [luanmuc/immortalwrt](https://github.com/luanmuc/immortalwrt) 的 `master-airoha` 分支（immortalwrt `master`，内核 6.18），机型支持和 U-Boot 补丁都在源码树里。
 
 1. Fork 本仓库，在 Actions 页面启用 workflow。
-2. `Actions → ImmortalWrt-Airoha → Run workflow`，机型默认 `all`（并行编全部），也可单选 `xg-040g-md` / `xg-040g-mf` / `xg-040g-tf` / `zn504xg-d` / `hg5382a`。再选变体。内存容量默认[自适应](docs/variants.md#内存容量)，不用管；后台地址默认 `192.168.123.1`，要换就在「后台地址」里填；只对仍是出厂地址的机器生效。
+2. `Actions → ImmortalWrt-Airoha → Run workflow`。**当前 CI 矩阵只编 `xg-040g-md`**；`xg-040g-mf` / `xg-040g-tf` / `zn504xg-d` / `hg5382a` 的配置和 `build.sh -D` 已支持，但要在 workflow 的 `matrix.device` 里显式加入机型才会在 Actions 里并行编。再选变体。内存容量默认[自适应](docs/variants.md#内存容量)，不用管；后台地址默认 `192.168.123.1`，要换就在「后台地址」里填；只对仍是出厂地址的机器生效。
 3. 约 1~2 小时后出固件，去向由「发布方式」决定：
    - `auto`（默认）：main 上编 `master-airoha` 发到本仓库的 Releases；别的分支只传 Artifact。
    - `prerelease`：发 Release 但标 pre-release，不盖 Latest，也不进教程的下载列表。
    - `artifact`：只传 Artifact，适合客户定制。在该次运行页面底部下载（需登录 GitHub），保留 30 天。
 
-有闲置的 Linux 机器，也可以本地一条命令 `./build.sh` 编，参数和 `Run workflow` 一一对应：见[本地编译](docs/local-build.md)。
+有闲置的 Linux 机器，也可以本地一条命令 `./build.sh` 编，参数和 `Run workflow` 的输入对应，`-D` 另支持五款机型：见[本地编译](docs/local-build.md)。
 
 ## 文档
 
@@ -110,7 +110,7 @@ uci commit ttyd
 ## 致谢与来源
 
 - 编译脚本最初基于 [dalutou/OpenWrt-for-XG-040G-MD](https://github.com/dalutou/OpenWrt-for-XG-040G-MD)，25.12 线来自 [fzs209](https://github.com/fzs209) 的实测快照，之后持续改写，与两者已相差很大。
-- 前身是 [ImmortalWrt-XG-040G-MD](https://github.com/luanmuc/ImmortalWrt-Airoha)：完整提交历史、25.12 线与 tcboot 变体都留在那边，不再更新。本仓库从一个提交起步，许可证仍是 MIT，保留原作者的版权声明。
+- 前身是 `ImmortalWrt-XG-040G-MD`（旧仓已不可访问，404，不再提供链接）：完整提交历史、25.12 线与 tcboot 变体都留在那边，不再更新。本仓库从一个提交起步，许可证仍是 MIT，保留原作者的版权声明。
 - 固件源码 [luanmuc/immortalwrt](https://github.com/luanmuc/immortalwrt) fork 自官方 [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt)，机型支持叠在上游 master 之上。
 - 闪存：内核由上游 6.18 支持 SkyHigh S35ML02G300 与复旦微 FM25G01B / FM25G02B；官方 UBI U-Boot（2026.07）只带 SkyHigh，复旦颗粒的 `120`、`121` 两个补丁在源码树里。
 - NPU 固件加载报错（`Direct firmware load for airoha/en7581_npu_rv32.bin failed with error -2`）按 [这篇分析](https://github.com/xiangtailiang/OpenWrt-for-XG-040G-MD/blob/main/docs/npu-firmware-load.md) 修复。

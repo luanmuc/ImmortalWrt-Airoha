@@ -72,13 +72,13 @@
 > ./build.sh -h                       # 全部参数
 > ```
 >
-> 参数与 `Run workflow` 的输入一一对应：
+> 参数与 `Run workflow` 的输入对应；`-D` 支持五款机型，但 CI 矩阵当前只启用 MD（见 [README](../README.md)）。
 >
 > | 脚本参数 | workflow 输入 | 默认 |
 > | --- | --- | --- |
 > | `-b, --branch` | — | `master-airoha`（唯一维护的线） |
 > | `-v, --variant` | 设备变体 `ubi` / `stock` | `ubi` |
-> | `-D, --device` | 机型 `xg-040g-md` / `xg-040g-mf` | `xg-040g-md` |
+> | `-D, --device` | —（改 workflow 的 `matrix.device`） | `xg-040g-md` |
 > | `-d, --dram` | 内存容量 | `auto` |
 > | `-L, --lan-ip` | 后台地址 `lan_ip` | `192.168.123.1` |
 > | `-p, --packages` | 附加软件包 | 空 |
@@ -143,6 +143,9 @@ python3 ../ImmortalWrt-Airoha/scripts/inject-author-info.py
 | --- | --- | --- | --- | --- |
 | `xg-040g-md` | `an7581` | `config/xg-040g-md-master.config` | `ubi`（默认，推荐） / `stock` | `nokia_xg-040g-md-ubi` / `nokia_xg-040g-md` |
 | `xg-040g-mf` | `an7583` | `config/xg-040g-mf-master.config` | 同上 | `nokia_xg-040g-mf-ubi` / `nokia_xg-040g-mf` |
+| `xg-040g-tf` | `an7581` | `config/xg-040g-tf-master.config` | 仅 `ubi` | `nokia_xg-040g-tf-ubi` |
+| `zn504xg-d` | `an7581` | `config/zn504xg-d-master.config` | 仅 `ubi` | `znxt_zn504xg-d-ubi` |
+| `hg5382a` | `an7581` | `config/hg5382a-master.config` | 仅 `ubi` | `fiberhome_hg5382a-ubi` |
 
 ```bash
 DEVICE_SYMBOL=nokia_xg-040g-md-ubi
@@ -257,7 +260,7 @@ scp -P PORT 'user@HOST:~/build/openwrt-master-airoha/bin/targets/airoha/an7581/*
 
 ### MD 与 MF 共用一个源码树
 
-两款机器同属 `airoha`、同一 CPU 架构（`aarch64_cortex-a53`），只是子目标不同，所以 `build.sh -D xg-040g-mf` 用的是同一个 `openwrt-master-airoha`，编完 MD 再编 MF 复用得很多：
+MD 与 MF 两款机器同属 `airoha`、同一 CPU 架构（`aarch64_cortex-a53`），只是子目标不同，所以 `build.sh -D xg-040g-mf` 用的是同一个 `openwrt-master-airoha`，编完 MD 再编 MF 复用得很多：
 
 | | MD 编完后再编 MF |
 | --- | --- |
@@ -299,6 +302,8 @@ make -j$(nproc)
 `build.sh` **默认每次都把源码与 feeds 更新到远端最新**，编译机的常态就是要最新代码。开始编译前会打印这次的分支、HEAD（短 SHA、日期、提交标题）、设备与配置，日志翻回来时能一眼确认编的是哪份代码。
 
 要固定基线时加 `--no-update`：调内核补丁做前后对比时，基线在不知情中变动会让对比失去意义 —— 否证一个假设的前提是只有一个变量在动。本地有未提交的调试修改而更新又被拦下时，它也是直接往下编的退路。
+
+`build.sh` 在结束时会把按 `patches/airoha/100-board-02-network-wan.patch` 改过的 `02_network` 还原，正常退出不会给源码树留下这个生成改动；如果进程被强杀，残留会被下一次更新当成未提交修改，按提示处理即可。
 
 需要留意的是这条线跟进上游走的是 `rebase` + `push --force-with-lease`（见[源码分支与跟进上游](branches.md)），**远端历史会被重写**，此后普通的 `git pull --ff-only` 必然失败：
 
