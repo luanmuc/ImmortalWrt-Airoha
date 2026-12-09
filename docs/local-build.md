@@ -80,6 +80,7 @@
 > | `-v, --variant` | 设备变体 `ubi` / `stock` | `ubi` |
 > | `-D, --device` | 机型 `xg-040g-md` / `xg-040g-mf` | `xg-040g-md` |
 > | `-d, --dram` | 内存容量 | `auto` |
+> | `-L, --lan-ip` | 后台地址 `lan_ip` | `192.168.123.1` |
 > | `-p, --packages` | 附加软件包 | 空 |
 > | `-j, --jobs` | （CI 用 `nproc`） | CPU 与内存推算的较小值 |
 > | `-o, --src-dir` | — | 本仓库同级的 `openwrt-<分支>` |

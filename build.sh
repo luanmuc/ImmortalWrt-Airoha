@@ -39,6 +39,7 @@ BRANCH="master-airoha"
 VARIANT="ubi"
 DEVICE="xg-040g-md"
 DRAM_SIZE="auto"
+LAN_IP="192.168.123.1"
 EXTRA_PACKAGES=""
 SRC_DIR=""
 JOBS=""
@@ -160,6 +161,8 @@ usage() {
   -v, --variant <变体>    设备变体 ubi|stock，默认 ubi
   -D, --device <机型>     xg-040g-md|xg-040g-mf|xg-040g-tf|zn504xg-d|hg5382a，默认 xg-040g-md
   -d, --dram <容量>       内存容量 auto|512M|1G|2G，默认 auto（自适应）
+  -L, --lan-ip <地址>     后台地址，如 192.168.10.1 或 192.168.10.1/24，
+                          默认 192.168.123.1；要出厂值就写 192.168.1.1
   -p, --packages <串>     附加软件包，格式同选包页：空格分隔，前缀 - 表示移除
   -j, --jobs <n>          并行度，默认按 CPU 与内存自动取较小值
   -o, --src-dir <路径>    源码树位置，默认 <本仓库同级>/openwrt-<分支>
@@ -185,6 +188,7 @@ while [ $# -gt 0 ]; do
         -v|--variant)   VARIANT="${2:?缺少变体名}"; shift 2 ;;
         -D|--device)    DEVICE="${2:?缺少机型}"; shift 2 ;;
         -d|--dram)      DRAM_SIZE="${2:?缺少容量}"; shift 2 ;;
+        -L|--lan-ip)    LAN_IP="${2:?缺少后台地址}"; shift 2 ;;
         -p|--packages)  EXTRA_PACKAGES="${2:-}"; shift 2 ;;
         -j|--jobs)      JOBS="${2:?缺少并行度}"; shift 2 ;;
         -o|--src-dir)   SRC_DIR="${2:?缺少路径}"; shift 2 ;;
@@ -514,6 +518,10 @@ if [ -d "$REPO_ROOT/files" ]; then
     if [ -d "$SRC_DIR/files/etc/uci-defaults" ]; then
         chmod +x "$SRC_DIR"/files/etc/uci-defaults/* 2>/dev/null || true
     fi
+fi
+
+if [ -n "$LAN_IP" ]; then
+    python3 "$REPO_ROOT/scripts/gen-lan-ip-default.py" "$SRC_DIR" "$LAN_IP"
 fi
 
 # 隐藏 Argon 配置菜单：luci-theme-argon 通过 PKG_PROVIDES 声明自己就是

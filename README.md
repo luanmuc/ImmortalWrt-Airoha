@@ -24,7 +24,7 @@ Nokia XG-040G-MD、Nokia XG-040G-MF、Nokia XG-140G-MD、Nokia XG-140G-MF、Noki
 
 ## Web 终端（ttyd）
 
-- `ttyd` 默认启用，绑定 `@lan` 的 `7681` 端口，LuCI 的“终端”页直接内嵌 `http://192.168.1.1:7681`。
+- `ttyd` 默认启用，绑定 `@lan` 的 `7681` 端口，LuCI 的“终端”页直接内嵌 `http://<后台地址>:7681`（默认 `192.168.123.1`）。
 - 首次登录 root 没有密码时，LAN 内任何人都能打开这个终端并拿到 root shell。请在第一台设备接入前设置 root 密码；不需要终端时，执行：
 
 ```sh
@@ -75,7 +75,7 @@ uci commit ttyd
 本仓库只放编译配置、CI、网页和选包工具；NPU、坚果云、工具箱和 AdGuardHome 等自维护插件在编译时从各自独立仓库拉取。固件源码在 [luanmuc/immortalwrt](https://github.com/luanmuc/immortalwrt) 的 `master-airoha` 分支（immortalwrt `master`，内核 6.18），机型支持和 U-Boot 补丁都在源码树里。
 
 1. Fork 本仓库，在 Actions 页面启用 workflow。
-2. `Actions → ImmortalWrt-Airoha → Run workflow`，机型默认 `all`（并行编全部），也可单选 `xg-040g-md` / `xg-040g-mf` / `xg-040g-tf` / `zn504xg-d` / `hg5382a`。再选变体。内存容量默认[自适应](docs/variants.md#内存容量)，不用管。
+2. `Actions → ImmortalWrt-Airoha → Run workflow`，机型默认 `all`（并行编全部），也可单选 `xg-040g-md` / `xg-040g-mf` / `xg-040g-tf` / `zn504xg-d` / `hg5382a`。再选变体。内存容量默认[自适应](docs/variants.md#内存容量)，不用管；后台地址默认 `192.168.123.1`，要换就在「后台地址」里填；只对仍是出厂地址的机器生效。
 3. 约 1~2 小时后出固件，去向由「发布方式」决定：
    - `auto`（默认）：main 上编 `master-airoha` 发到本仓库的 Releases；别的分支只传 Artifact。
    - `prerelease`：发 Release 但标 pre-release，不盖 Latest，也不进教程的下载列表。

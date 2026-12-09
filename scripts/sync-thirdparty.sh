@@ -16,6 +16,8 @@ DDNSTO_REPO_URL="${DDNSTO_REPO_URL:-https://github.com/kenzok8/openwrt-packages.
 DDNSTO_REPO_REF="${DDNSTO_REPO_REF:-master}"
 VANTAGE_REPO_URL="${VANTAGE_REPO_URL:-https://github.com/anothaDev/luci-theme-vantage.git}"
 VANTAGE_REPO_REF="${VANTAGE_REPO_REF:-main}"
+TURBOACC_REPO_URL="${TURBOACC_REPO_URL:-https://github.com/chenmozhijin/turboacc.git}"
+TURBOACC_REPO_REF="${TURBOACC_REPO_REF:-luci}"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/openwrt-thirdparty.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -57,6 +59,11 @@ sync_sparse vantage "$VANTAGE_REPO_URL" "$VANTAGE_REPO_REF" \
     luci-app-vantage \
     luci-app-vantage-traffic \
     luci-theme-vantage
+
+# Turbo ACC：只要 LuCI 前端（Flow Offload / FullCone / BBR 开关）。
+# SFE 的 shortcut-fe 内核包与 hack 补丁不拉 —— 见 config 里的说明。
+sync_sparse turboacc "$TURBOACC_REPO_URL" "$TURBOACC_REPO_REF" \
+    luci-app-turboacc
 
 # 所有下载和目录校验都成功后才替换 packages/。先把旧目录移到 backup，
 # 替换中途失败则恢复，避免留下“ddnsto 已更新、vantage 还是旧的”半套状态。

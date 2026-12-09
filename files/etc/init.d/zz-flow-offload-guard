@@ -29,7 +29,7 @@ apply() {
 }
 
 start() {
-	local auto enabled node routing_mode
+	local auto enabled node routing_mode desired sw_flow
 
 	# 和 HomeProxy 使用同一套 UCI 布尔解析，避免 enabled=true/on 这类
 	# 合法写法被当成“服务未开启”而误开 NAT 加速。
@@ -48,9 +48,15 @@ start() {
 		config_get node "config" "main_node" "nil"
 	fi
 	if [ "$enabled" = "1" ] && [ -n "$node" ] && [ "$node" != "nil" ] && [ -f "$MARK" ]; then
-		apply 0
+		desired=0
 	else
 		rm -f "$MARK"
-		apply 1
+		# Turbo ACC 页面上把“软件流量分载”关掉时，尊重用户的选择：
+		# 它在 START=90 已经写过 firewall 并 reload 过，这里不再插手，
+		# 免得把用户保留的硬件分载也一起关掉。没装 turboacc 时仍补 1。
+		sw_flow="$(uci -q get turboacc.config.sw_flow 2>/dev/null)"
+		[ "$sw_flow" = "0" ] && return 0
+		desired=1
 	fi
+	apply "$desired"
 }

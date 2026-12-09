@@ -34,6 +34,11 @@ on:
           - 512M
           - 1G
           - 2G
+      lan_ip:
+        description: '后台地址（LAN 默认值，默认 192.168.123.1；留空则沿用 192.168.1.1。只对仍是出厂地址的机器生效，升级不会覆盖已改过的配置）'
+        required: false
+        default: '192.168.123.1'
+        type: string
       extra_packages:
         description: '附加软件包（空格分隔；包名前加 - 表示移除。可用选包页生成）'
         required: false
@@ -86,6 +91,7 @@ env:
   DRAM_SIZE: ${{ github.event.inputs.dram_size || 'auto' }}
   DEVICE_VARIANT: ${{ github.event.inputs.device_variant || 'ubi' }}
   EXTRA_PACKAGES: ${{ github.event.inputs.extra_packages }}
+  LAN_IP: ${{ github.event.inputs.lan_ip }}
   PKG_VERSIONS: ${{ github.event.inputs.pkg_versions }}
   REPO_URL: https://github.com/luanmuc/immortalwrt.git
   # 只维护 master-airoha 这一条线；输入留空时用它，填别的分支只作测试
@@ -688,6 +694,11 @@ jobs:
         chmod +x scripts/sync-thirdparty.sh
         ./scripts/sync-thirdparty.sh "$GITHUB_WORKSPACE"
 
+    - name: Patch Vantage Rail Default(侧栏默认展开)
+      # 主题默认只显示图标栏，第一次访问要手动点展开。改成默认展开；
+      # 同步脚本每次都会覆盖 packages/，所以补丁必须在这里、在 feeds 之前打。
+      run: python3 "$GITHUB_WORKSPACE/scripts/patch-vantage-rail-default.py" "$GITHUB_WORKSPACE"
+
     - name: Install Feeds(安装feeds)
       run: |
         # luci.mk 装 root/ 用的是 `cp -pR`（include/luci.mk），-p 保留权限 ——
@@ -925,6 +936,13 @@ jobs:
         echo "::group::已合并到源码树的 files/"
         ( cd "$OPENWRT_PATH/files" && find . -type f -printf '  %M  %s  %p\n' | sort -k4 )
         echo "::endgroup::"
+
+    - name: Generate LAN IP Default(生成后台地址默认值)
+      # 输入为空就不生成，沿用源码树生成的 192.168.1.1。
+      # 生成的是 uci-defaults：新刷的机器落到新地址，升级时只在仍为出厂
+      # 192.168.1.1 的情况下生效，不覆盖用户自己改过的 LAN 配置。
+      if: env.LAN_IP != ''
+      run: python3 "$GITHUB_WORKSPACE/scripts/gen-lan-ip-default.py" "$OPENWRT_PATH" "$LAN_IP"
 
     - name: Hide Argon Config Menu(隐藏 Argon 配置菜单)
       # luci-theme-argon 用 PKG_PROVIDES 声明自己就是 luci-app-argon-config，
