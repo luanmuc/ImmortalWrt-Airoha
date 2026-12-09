@@ -45,7 +45,7 @@ concurrency:
 jobs:
   Pages:
     if: ${{ !inputs.update_index }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
@@ -65,7 +65,7 @@ jobs:
 
   Index:
     if: ${{ inputs.update_index }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: write
@@ -78,7 +78,16 @@ jobs:
       env:
         DEBIAN_FRONTEND: noninteractive
       run: |
-        sudo bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
+        # 不再调上游 init_build_environment.sh：它只认 Ubuntu 20.04，在
+        # 24.04 的 runner 上直接 "Unsupported OS" 退出（run 48271365761）。
+        # 索引流程只跑 feeds + make defconfig，不编译，装最小依赖即可。
+        APT_OPTS=(-o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=3)
+        sudo -E apt -yqq "${APT_OPTS[@]}" update
+        sudo -E apt -yqq "${APT_OPTS[@]}" install --no-install-recommends \
+          bc bison build-essential bzip2 ca-certificates cpio curl file flex gawk \
+          gettext git libncurses-dev libssl-dev patch pkgconf python3 \
+          python3-setuptools quilt rsync subversion swig unzip wget xz-utils \
+          zlib1g-dev zstd
 
     - name: Clone Source Code(克隆源代码)
       run: |
