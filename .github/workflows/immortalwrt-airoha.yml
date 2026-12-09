@@ -1323,6 +1323,12 @@ jobs:
           echo "::warning::dtb 与 golden 基准不一致，详见下方"
         fi
         cat dtb.log
+        # 把编出来的 dtb 一起留下：刷新基准时 dtc 反编译即可，不必本地重编。
+        # 必须在这步复制 —— 后面的 Free Disk For Cache 会删 build_dir。
+        mkdir -p "$GITHUB_WORKSPACE/drift-dtb"
+        find "$OPENWRT_PATH/build_dir" -name '*.dtb' -type f -path '*xg-040g*' \
+          -exec cp -f {} "$GITHUB_WORKSPACE/drift-dtb/" \; 2>/dev/null || true
+        ls -l "$GITHUB_WORKSPACE/drift-dtb" || true
 
     - name: Free Disk For Cache(压缩前腾出磁盘)
       # 第 10 轮 Save 失败的根因：.ccache 涨到 5.1G，压缩时要写 cache.tzst，
@@ -1539,6 +1545,7 @@ jobs:
           dtb.log
           refresh.log
           golden/
+          drift-dtb/
         if-no-files-found: ignore
 
     - name: Check Space Usage(检查空间使用情况)
