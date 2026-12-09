@@ -7,6 +7,117 @@
 	interrupt-parent = <0x01>;
 	model = "Nokia XG-040G-MD (UBI)";
 
+	__symbols__ {
+		afe = "/soc/afe@1fbe2200";
+		atf = "/reserved-memory/atf@80000000";
+		chip_scu = "/soc/syscon@1fa20000";
+		clk25m = "/oscillator";
+		cpu0 = "/cpus/cpu@0";
+		cpu1 = "/cpus/cpu@1";
+		cpu2 = "/cpus/cpu@2";
+		cpu3 = "/cpus/cpu@3";
+		cpu_die_thermal = "/thermal-zones/cpu-die-thermal";
+		cpu_hot = "/thermal-zones/cpu-thermal/trips/cpu-hot";
+		cpu_opp_table = "/opp-table";
+		cpu_smcc_opp_table = "/opp-table-cpu-smcc";
+		cpu_thermal = "/thermal-zones/cpu-thermal";
+		cpufreq = "/cpufreq";
+		en7581_pinctrl = "/soc/system-controller@1fbf0200/pinctrl";
+		en7581_pwm = "/soc/system-controller@1fbf0200/pwm";
+		en8811 = "/soc/switch@1fb58000/mdio/ethernet-phy@f";
+		eth = "/soc/ethernet@1fb50000";
+		eth_pcs = "/soc/pcs@1fa09000";
+		gdm1 = "/soc/ethernet@1fb50000/ethernet@1";
+		gdm2 = "/soc/ethernet@1fb50000/ethernet@2";
+		gdm4 = "/soc/ethernet@1fb50000/ethernet@4";
+		gic = "/soc/interrupt-controller@9000000";
+		gsw_phy1 = "/soc/switch@1fb58000/mdio/ethernet-phy@9";
+		gsw_phy1_led0 = "/soc/switch@1fb58000/mdio/ethernet-phy@9/leds/led@0";
+		gsw_phy1_led1 = "/soc/switch@1fb58000/mdio/ethernet-phy@9/leds/led@1";
+		gsw_phy2 = "/soc/switch@1fb58000/mdio/ethernet-phy@a";
+		gsw_phy2_led0 = "/soc/switch@1fb58000/mdio/ethernet-phy@a/leds/led@0";
+		gsw_phy2_led1 = "/soc/switch@1fb58000/mdio/ethernet-phy@a/leds/led@1";
+		gsw_phy3 = "/soc/switch@1fb58000/mdio/ethernet-phy@b";
+		gsw_phy3_led0 = "/soc/switch@1fb58000/mdio/ethernet-phy@b/leds/led@0";
+		gsw_phy3_led1 = "/soc/switch@1fb58000/mdio/ethernet-phy@b/leds/led@1";
+		gsw_phy4 = "/soc/switch@1fb58000/mdio/ethernet-phy@c";
+		gsw_phy4_led0 = "/soc/switch@1fb58000/mdio/ethernet-phy@c/leds/led@0";
+		gsw_phy4_led1 = "/soc/switch@1fb58000/mdio/ethernet-phy@c/leds/led@1";
+		gsw_port1 = "/soc/switch@1fb58000/ports/port@1";
+		gsw_port2 = "/soc/switch@1fb58000/ports/port@2";
+		gsw_port3 = "/soc/switch@1fb58000/ports/port@3";
+		gsw_port4 = "/soc/switch@1fb58000/ports/port@4";
+		gswp2_led0_pins = "/soc/system-controller@1fbf0200/pinctrl/gswp2-led0-pins";
+		gswp3_led0_pins = "/soc/system-controller@1fbf0200/pinctrl/gswp3-led0-pins";
+		gswp4_led0_pins = "/soc/system-controller@1fbf0200/pinctrl/gswp4-led0-pins";
+		hsuart3 = "/soc/serial@1fbe1000";
+		i2c0 = "/soc/i2c0@1fbf8000";
+		i2c1 = "/soc/i2c1@1fbf8100";
+		i2cclock = "/soc/i2cclock@0";
+		l2 = "/cpus/l2-cache";
+		led_power_green = "/leds/led-0";
+		macaddr_factory_3e = "/soc/spi@1fa10000/nand@0/partitions/partition@20000/volumes/ubi-volume-factory/nvmem-layout/macaddr@3e";
+		mdio = "/soc/switch@1fb58000/mdio";
+		mdio_pins = "/soc/system-controller@1fbf0200/pinctrl/mdio-pins";
+		mmc0 = "/soc/mmc@1fa0e000";
+		npu = "/soc/npu@1e900000";
+		npu_binary = "/reserved-memory/npu-binary@84000000";
+		partitions = "/soc/spi@1fa10000/nand@0/partitions";
+		pbus_csr = "/soc/syscon@1fbe3400";
+		pcie0 = "/soc/pcie@1fc00000";
+		pcie1 = "/soc/pcie@1fc20000";
+		pcie2 = "/soc/pcie@1fc40000";
+		pcie_intc0 = "/soc/pcie@1fc00000/interrupt-controller";
+		pcie_intc1 = "/soc/pcie@1fc20000/interrupt-controller";
+		pcie_intc2 = "/soc/pcie@1fc40000/interrupt-controller";
+		pcie_pcs = "/soc/pcs@1fa04000";
+		pciephy = "/soc/phy@1fa5a000";
+		pnand = "/soc/nand-controller@1fa11000";
+		pnand_ecc = "/soc/ecc@1fa12000";
+		pon_pcs = "/soc/pcs@1fa08000";
+		qdma0_buf = "/reserved-memory/qdma0-buf@87000000";
+		qdma1_buf = "/reserved-memory/qdma1-buf@89000000";
+		ramoops = "/reserved-memory/ramoops@9fe00000";
+		reg_3p3v = "/regulator-3p3v";
+		reg_usb_5v = "/regulator-usb-5v";
+		scuclk = "/soc/clock-controller@1fb00000";
+		smcc_opp0 = "/opp-table-cpu-smcc/opp0";
+		smcc_opp1 = "/opp-table-cpu-smcc/opp1";
+		smcc_opp10 = "/opp-table-cpu-smcc/opp10";
+		smcc_opp11 = "/opp-table-cpu-smcc/opp11";
+		smcc_opp12 = "/opp-table-cpu-smcc/opp12";
+		smcc_opp13 = "/opp-table-cpu-smcc/opp13";
+		smcc_opp14 = "/opp-table-cpu-smcc/opp14";
+		smcc_opp2 = "/opp-table-cpu-smcc/opp2";
+		smcc_opp3 = "/opp-table-cpu-smcc/opp3";
+		smcc_opp4 = "/opp-table-cpu-smcc/opp4";
+		smcc_opp5 = "/opp-table-cpu-smcc/opp5";
+		smcc_opp6 = "/opp-table-cpu-smcc/opp6";
+		smcc_opp7 = "/opp-table-cpu-smcc/opp7";
+		smcc_opp8 = "/opp-table-cpu-smcc/opp8";
+		smcc_opp9 = "/opp-table-cpu-smcc/opp9";
+		snfi = "/soc/spi@1fa10000";
+		sound = "/sound";
+		spi_nand = "/soc/spi@1fa10000/nand@0";
+		switch = "/soc/switch@1fb58000";
+		thermal = "/soc/thermal-sensor@1efbd000";
+		uart1 = "/soc/serial@1fbf0000";
+		uart2 = "/soc/serial@1fbf0300";
+		uart4 = "/soc/serial@1fbf0600";
+		uart5 = "/soc/serial@1fbf0700";
+		ubi_env = "/soc/spi@1fa10000/nand@0/partitions/partition@20000/volumes/ubi-volume-ubootenv";
+		ubi_env2 = "/soc/spi@1fa10000/nand@0/partitions/partition@20000/volumes/ubi-volume-ubootenv2";
+		ubi_fit = "/soc/spi@1fa10000/nand@0/partitions/partition@20000/volumes/ubi-volume-fit";
+		usb0 = "/soc/usb@1fab0000";
+		usb0_phy = "/soc/phy@1fac0000";
+		usb1 = "/soc/usb@1fad0000";
+		usb1_phy = "/soc/phy@1fae0000";
+		usb_pcs = "/soc/pcs@1fa07000";
+		usb_port1 = "/soc/usb@1fab0000/port@1";
+		usb_port2 = "/soc/usb@1fad0000/port@1";
+		vmmc_3v3 = "/regulator-vmmc-3v3";
+	};
+
 	aliases {
 		label-mac-device = "/soc/ethernet@1fb50000/ethernet@1";
 		led-boot = "/leds/led-0";
@@ -19,7 +130,7 @@
 	chosen {
 		bootargs = "console=ttyS0,115200 earlycon";
 		linux,usable-memory-range = <0x00 0x80200000 0x00 0x7fe00000>;
-		rootdisk = <0x3a>;
+		rootdisk = <0x3b>;
 		stdout-path = "serial0:115200n8";
 	};
 
@@ -146,6 +257,7 @@
 			function = "power";
 			gpios = <0x21 0x11 0x01>;
 			panic-indicator;
+			phandle = <0x6c>;
 		};
 
 		led-1 {
@@ -172,7 +284,7 @@
 			function-enumerator = <0x02>;
 			gpios = <0x21 0x22 0x01>;
 			linux,default-trigger = "usbport";
-			trigger-sources = <0x3b>;
+			trigger-sources = <0x3c>;
 		};
 
 		led-5 {
@@ -181,7 +293,7 @@
 			function-enumerator = <0x01>;
 			gpios = <0x21 0x23 0x01>;
 			linux,default-trigger = "usbport";
-			trigger-sources = <0x3c>;
+			trigger-sources = <0x3d>;
 		};
 	};
 
@@ -356,7 +468,7 @@
 		clock-frequency = <0x17d7840>;
 		clock-output-names = "clkxtal";
 		compatible = "fixed-clock";
-		phandle = <0x23>;
+		phandle = <0x24>;
 	};
 
 	psci {
@@ -378,7 +490,7 @@
 		compatible = "regulator-fixed";
 		enable-active-high;
 		gpio = <0x21 0x18 0x00>;
-		phandle = <0x3d>;
+		phandle = <0x3e>;
 		regulator-boot-on;
 		regulator-max-microvolt = <0x4c4b40>;
 		regulator-min-microvolt = <0x4c4b40>;
@@ -387,7 +499,7 @@
 
 	regulator-vmmc-3v3 {
 		compatible = "regulator-fixed";
-		phandle = <0x24>;
+		phandle = <0x25>;
 		regulator-always-on;
 		regulator-max-microvolt = <0x325aa0>;
 		regulator-min-microvolt = <0x325aa0>;
@@ -401,25 +513,37 @@
 
 		atf@80000000 {
 			no-map;
+			phandle = <0x3f>;
 			reg = <0x00 0x80000000 0x00 0x200000>;
 		};
 
 		npu-binary@84000000 {
 			no-map;
-			phandle = <0x2a>;
+			phandle = <0x2b>;
 			reg = <0x00 0x84000000 0x00 0xa00000>;
 		};
 
 		qdma0-buf@87000000 {
 			no-map;
-			phandle = <0x2b>;
+			phandle = <0x2c>;
 			reg = <0x00 0x87000000 0x00 0x2000000>;
 		};
 
 		qdma1-buf@89000000 {
 			no-map;
-			phandle = <0x2c>;
+			phandle = <0x2d>;
 			reg = <0x00 0x89000000 0x00 0x1000000>;
+		};
+
+		ramoops@9fe00000 {
+			compatible = "ramoops";
+			console-size = <0x60000>;
+			ecc-size = <0x10>;
+			no-map;
+			phandle = <0x40>;
+			pmsg-size = <0x20000>;
+			record-size = <0x20000>;
+			reg = <0x00 0x9fe00000 0x00 0x100000>;
 		};
 	};
 
@@ -452,14 +576,24 @@
 			reg = <0x00 0x1fb70000 0x00 0x1000>;
 		};
 
+		ecc@1fa12000 {
+			clock-names = "nfiecc_clk";
+			clocks = <0x1c 0x04>;
+			compatible = "airoha,en7581-nand-ecc";
+			phandle = <0x23>;
+			reg = <0x00 0x1fa12000 0x00 0x150>;
+			status = "disabled";
+		};
+
 		ethernet@1fb50000 {
 			#address-cells = <0x01>;
 			#size-cells = <0x00>;
-			airoha,npu = <0x2d>;
+			airoha,npu = <0x2e>;
 			compatible = "airoha,en7581-eth";
 			interrupts = <0x00 0x25 0x04 0x00 0x37 0x04 0x00 0x38 0x04 0x00 0x39 0x04 0x00 0x26 0x04 0x00 0x3a 0x04 0x00 0x3b 0x04 0x00 0x3c 0x04 0x00 0x31 0x04 0x00 0x40 0x04>;
-			memory-region = <0x2b 0x2c>;
+			memory-region = <0x2c 0x2d>;
 			memory-region-names = "qdma0-buf\0qdma1-buf";
+			phandle = <0x5b>;
 			reg = <0x00 0x1fb50000 0x00 0x2600 0x00 0x1fb54000 0x00 0x2000 0x00 0x1fb56000 0x00 0x2000>;
 			reg-names = "fe\0qdma0\0qdma1";
 			reset-names = "fe\0pdma\0qdma\0xsi-mac\0hsi0-mac\0hsi1-mac\0hsi-mac\0xfp-mac";
@@ -468,7 +602,7 @@
 
 			ethernet@1 {
 				compatible = "airoha,eth-mac";
-				phandle = <0x36>;
+				phandle = <0x37>;
 				phy-mode = "internal";
 				reg = <0x01>;
 				status = "okay";
@@ -482,7 +616,8 @@
 
 			ethernet@2 {
 				compatible = "airoha,eth-mac";
-				pcs-handle = <0x2e>;
+				pcs-handle = <0x2f>;
+				phandle = <0x5c>;
 				reg = <0x02>;
 				status = "disabled";
 			};
@@ -490,8 +625,9 @@
 			ethernet@4 {
 				compatible = "airoha,eth-mac";
 				openwrt,netdev-name = "lan1";
-				pcs-handle = <0x2f>;
-				phy-handle = <0x30>;
+				pcs-handle = <0x30>;
+				phandle = <0x5d>;
+				phy-handle = <0x31>;
 				phy-mode = "2500base-x";
 				reg = <0x04>;
 				status = "okay";
@@ -504,6 +640,7 @@
 			clock-frequency = <0x186a0>;
 			clocks = <0x22>;
 			compatible = "mediatek,mt7621-i2c";
+			phandle = <0x4e>;
 			reg = <0x00 0x1fbf8000 0x00 0x100>;
 			status = "okay";
 		};
@@ -514,6 +651,7 @@
 			clock-frequency = <0x186a0>;
 			clocks = <0x22>;
 			compatible = "mediatek,mt7621-i2c";
+			phandle = <0x4f>;
 			reg = <0x00 0x1fbf8100 0x00 0x100>;
 			status = "disabled";
 		};
@@ -540,23 +678,36 @@
 			bus-width = <0x04>;
 			cap-mmc-highspeed;
 			clock-names = "source\0hclk";
-			clocks = <0x1c 0x08 0x23>;
+			clocks = <0x1c 0x08 0x24>;
 			compatible = "mediatek,mt7622-mmc";
 			disable-wp;
 			interrupts = <0x00 0xaa 0x04>;
 			max-frequency = <0x3197500>;
 			non-removable;
+			phandle = <0x57>;
 			reg = <0x00 0x1fa0e000 0x00 0x1000 0x00 0x1fa0c000 0x00 0x60>;
 			status = "disabled";
-			vmmc-supply = <0x24>;
+			vmmc-supply = <0x25>;
+		};
+
+		nand-controller@1fa11000 {
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+			clock-names = "nfi_clk";
+			clocks = <0x1c 0x04>;
+			compatible = "airoha,en7581-nfc";
+			ecc-engine = <0x23>;
+			phandle = <0x56>;
+			reg = <0x00 0x1fa11000 0x00 0x580>;
+			status = "disabled";
 		};
 
 		npu@1e900000 {
 			compatible = "airoha,en7581-npu";
 			interrupts = <0x00 0x7d 0x04 0x00 0x67 0x04 0x00 0x6d 0x04 0x00 0x71 0x04 0x00 0x75 0x04 0x00 0x86 0x04 0x00 0x87 0x04 0x00 0x88 0x04 0x00 0x89 0x04 0x00 0x76 0x04 0x00 0x77 0x04 0x00 0x78 0x04 0x00 0x79 0x04 0x00 0x7a 0x04 0x00 0x7b 0x04>;
-			memory-region = <0x2a>;
+			memory-region = <0x2b>;
 			memory-region-names = "binary";
-			phandle = <0x2d>;
+			phandle = <0x2e>;
 			reg = <0x00 0x1e900000 0x00 0x313000>;
 			status = "okay";
 		};
@@ -570,13 +721,14 @@
 			clocks = <0x1c 0x07>;
 			compatible = "airoha,en7581-pcie";
 			device_type = "pci";
-			interrupt-map = <0x00 0x00 0x00 0x01 0x27 0x00 0x00 0x00 0x00 0x02 0x27 0x01 0x00 0x00 0x00 0x03 0x27 0x02 0x00 0x00 0x00 0x04 0x27 0x03>;
+			interrupt-map = <0x00 0x00 0x00 0x01 0x28 0x00 0x00 0x00 0x00 0x02 0x28 0x01 0x00 0x00 0x00 0x03 0x28 0x02 0x00 0x00 0x00 0x04 0x28 0x03>;
 			interrupt-map-mask = <0x00 0x00 0x00 0x07>;
 			interrupts = <0x00 0x27 0x04>;
 			linux,pci-domain = <0x00>;
-			mediatek,pbus-csr = <0x26 0x00 0x04>;
+			mediatek,pbus-csr = <0x27 0x00 0x04>;
+			phandle = <0x58>;
 			phy-names = "pcie-phy";
-			phys = <0x25>;
+			phys = <0x26>;
 			ranges = <0x2000000 0x00 0x20000000 0x00 0x20000000 0x00 0x4000000>;
 			reg = <0x00 0x1fc00000 0x00 0x1670>;
 			reg-names = "pcie-mac";
@@ -588,7 +740,7 @@
 				#address-cells = <0x00>;
 				#interrupt-cells = <0x01>;
 				interrupt-controller;
-				phandle = <0x27>;
+				phandle = <0x28>;
 			};
 		};
 
@@ -601,13 +753,14 @@
 			clocks = <0x1c 0x07>;
 			compatible = "airoha,en7581-pcie";
 			device_type = "pci";
-			interrupt-map = <0x00 0x00 0x00 0x01 0x28 0x00 0x00 0x00 0x00 0x02 0x28 0x01 0x00 0x00 0x00 0x03 0x28 0x02 0x00 0x00 0x00 0x04 0x28 0x03>;
+			interrupt-map = <0x00 0x00 0x00 0x01 0x29 0x00 0x00 0x00 0x00 0x02 0x29 0x01 0x00 0x00 0x00 0x03 0x29 0x02 0x00 0x00 0x00 0x04 0x29 0x03>;
 			interrupt-map-mask = <0x00 0x00 0x00 0x07>;
 			interrupts = <0x00 0x28 0x04>;
 			linux,pci-domain = <0x01>;
-			mediatek,pbus-csr = <0x26 0x08 0x0c>;
+			mediatek,pbus-csr = <0x27 0x08 0x0c>;
+			phandle = <0x59>;
 			phy-names = "pcie-phy";
-			phys = <0x25>;
+			phys = <0x26>;
 			ranges = <0x2000000 0x00 0x24000000 0x00 0x24000000 0x00 0x4000000>;
 			reg = <0x00 0x1fc20000 0x00 0x1670>;
 			reg-names = "pcie-mac";
@@ -619,7 +772,7 @@
 				#address-cells = <0x00>;
 				#interrupt-cells = <0x01>;
 				interrupt-controller;
-				phandle = <0x28>;
+				phandle = <0x29>;
 			};
 		};
 
@@ -632,11 +785,12 @@
 			clocks = <0x1c 0x07>;
 			compatible = "airoha,en7581-pcie";
 			device_type = "pci";
-			interrupt-map = <0x00 0x00 0x00 0x01 0x29 0x00 0x00 0x00 0x00 0x02 0x29 0x01 0x00 0x00 0x00 0x03 0x29 0x02 0x00 0x00 0x00 0x04 0x29 0x03>;
+			interrupt-map = <0x00 0x00 0x00 0x01 0x2a 0x00 0x00 0x00 0x00 0x02 0x2a 0x01 0x00 0x00 0x00 0x03 0x2a 0x02 0x00 0x00 0x00 0x04 0x2a 0x03>;
 			interrupt-map-mask = <0x00 0x00 0x00 0x07>;
 			interrupts = <0x00 0x29 0x04>;
 			linux,pci-domain = <0x02>;
-			mediatek,pbus-csr = <0x26 0x10 0x14>;
+			mediatek,pbus-csr = <0x27 0x10 0x14>;
+			phandle = <0x5a>;
 			phy-names = "pcie-phy";
 			phys = <0x20 0x04>;
 			ranges = <0x2000000 0x00 0x28000000 0x00 0x28000000 0x00 0x4000000>;
@@ -650,7 +804,7 @@
 				#address-cells = <0x00>;
 				#interrupt-cells = <0x01>;
 				interrupt-controller;
-				phandle = <0x29>;
+				phandle = <0x2a>;
 			};
 		};
 
@@ -658,6 +812,7 @@
 			#pcs-cells = <0x01>;
 			airoha,scu = <0x1c>;
 			compatible = "airoha,an7581-pcs-pcie";
+			phandle = <0x49>;
 			reg = <0x00 0x1fa04000 0x00 0x1000 0x00 0x1fa50000 0x00 0x60 0x00 0x1fa50a00 0x00 0x164 0x00 0x1fa54000 0x00 0x450 0x00 0x1fa55900 0x00 0x338 0x00 0x1fa56000 0x00 0x300 0x00 0x1fa05000 0x00 0x1000 0x00 0x1fa60000 0x00 0x60 0x00 0x1fa60a00 0x00 0x164 0x00 0x1fa64000 0x00 0x450 0x00 0x1fa65900 0x00 0x338 0x00 0x1fa66000 0x00 0x300 0x00 0x1fa5a000 0x00 0x1000 0x00 0x1fa5b000 0x00 0x1000 0x00 0x1fa5c000 0x00 0x1000>;
 			reg-names = "pcs_mac0\0hsgmii_an0\0hsgmii_pcs0\0multi_sgmii0\0usxgmii0\0hsgmii_rate_adp0\0pcs_mac1\0hsgmii_an1\0hsgmii_pcs1\0multi_sgmii1\0usxgmii1\0hsgmii_rate_adp1\0pcs_ana\0pcs_pma0\0pcs_pma1";
 			status = "disabled";
@@ -667,6 +822,7 @@
 			#pcs-cells = <0x00>;
 			airoha,scu = <0x1c>;
 			compatible = "airoha,an7581-pcs-usb";
+			phandle = <0x4a>;
 			phys = <0x1d 0x04>;
 			reg = <0x00 0x1fa07000 0x00 0x1000 0x00 0x1fa90000 0x00 0x60 0x00 0x1fa90a00 0x00 0x164 0x00 0x1fa94000 0x00 0x450 0x00 0x1fa96000 0x00 0x300 0x00 0x1fa9a000 0x00 0x600>;
 			reg-names = "pcs_mac\0hsgmii_an\0hsgmii_pcs\0multi_sgmii\0hsgmii_rate_adp\0pcs_ana";
@@ -677,7 +833,7 @@
 			#pcs-cells = <0x00>;
 			airoha,scu = <0x1c>;
 			compatible = "airoha,an7581-pcs-pon";
-			phandle = <0x2e>;
+			phandle = <0x2f>;
 			reg = <0x00 0x1fa08000 0x00 0x1000 0x00 0x1fa80000 0x00 0x60 0x00 0x1fa80a00 0x00 0x164 0x00 0x1fa84000 0x00 0x450 0x00 0x1fa85900 0x00 0x338 0x00 0x1fa86000 0x00 0x300 0x00 0x1fa8a000 0x00 0x1000 0x00 0x1fa8b000 0x00 0x1000>;
 			reg-names = "pcs_mac\0hsgmii_an\0hsgmii_pcs\0multi_sgmii\0usxgmii\0hsgmii_rate_adp\0pcs_ana\0pcs_pma";
 			reset-names = "mac\0phy";
@@ -689,7 +845,7 @@
 			#pcs-cells = <0x00>;
 			airoha,scu = <0x1c>;
 			compatible = "airoha,an7581-pcs-eth";
-			phandle = <0x2f>;
+			phandle = <0x30>;
 			reg = <0x00 0x1fa09000 0x00 0x1000 0x00 0x1fa70000 0x00 0x60 0x00 0x1fa70a00 0x00 0x164 0x00 0x1fa74000 0x00 0x450 0x00 0x1fa75900 0x00 0x338 0x00 0x1fa76000 0x00 0x300 0x00 0x1fa7a000 0x00 0x1000 0x00 0x1fa7b000 0x00 0x1000>;
 			reg-names = "pcs_mac\0hsgmii_an\0hsgmii_pcs\0multi_sgmii\0usxgmii\0hsgmii_rate_adp\0pcs_ana\0pcs_pma";
 			reset-names = "mac\0phy";
@@ -700,7 +856,7 @@
 		phy@1fa5a000 {
 			#phy-cells = <0x00>;
 			compatible = "airoha,en7581-pcie-phy";
-			phandle = <0x25>;
+			phandle = <0x26>;
 			reg = <0x00 0x1fa5a000 0x00 0xfff 0x00 0x1fa5b000 0x00 0xfff 0x00 0x1fa5c000 0x00 0xfff 0x00 0x1fc10044 0x00 0x04 0x00 0x1fc30044 0x00 0x04 0x00 0x1fc15030 0x00 0x104>;
 			reg-names = "csr-2l\0pma0\0pma1\0p0-xr-dtime\0p1-xr-dtime\0rx-aeq";
 		};
@@ -735,6 +891,7 @@
 			clock-frequency = <0x708000>;
 			compatible = "airoha,en7523-uart";
 			interrupts = <0x00 0x36 0x04>;
+			phandle = <0x46>;
 			reg = <0x00 0x1fbe1000 0x00 0x40>;
 			reg-io-width = <0x04>;
 			reg-shift = <0x02>;
@@ -745,6 +902,7 @@
 			clock-frequency = <0x1c2000>;
 			compatible = "ns16550";
 			interrupts = <0x00 0x12 0x04>;
+			phandle = <0x44>;
 			reg = <0x00 0x1fbf0000 0x00 0x30>;
 			reg-io-width = <0x04>;
 			reg-shift = <0x02>;
@@ -754,6 +912,7 @@
 			clock-frequency = <0x708000>;
 			compatible = "airoha,en7523-uart";
 			interrupts = <0x00 0x20 0x04>;
+			phandle = <0x45>;
 			reg = <0x00 0x1fbf0300 0x00 0x30>;
 			reg-io-width = <0x04>;
 			reg-shift = <0x02>;
@@ -764,6 +923,7 @@
 			clock-frequency = <0x708000>;
 			compatible = "airoha,en7523-uart";
 			interrupts = <0x00 0x3d 0x04>;
+			phandle = <0x47>;
 			reg = <0x00 0x1fbf0600 0x00 0x30>;
 			reg-io-width = <0x04>;
 			reg-shift = <0x02>;
@@ -774,6 +934,7 @@
 			clock-frequency = <0x708000>;
 			compatible = "airoha,en7523-uart";
 			interrupts = <0x00 0x12 0x04>;
+			phandle = <0x48>;
 			reg = <0x00 0x1fbf0700 0x00 0x30>;
 			reg-io-width = <0x04>;
 			reg-shift = <0x02>;
@@ -786,6 +947,7 @@
 			clock-names = "spi";
 			clocks = <0x1c 0x04>;
 			compatible = "airoha,en7581-snand";
+			phandle = <0x50>;
 			reg = <0x00 0x1fa10000 0x00 0x140 0x00 0x1fa11000 0x00 0x160>;
 			status = "okay";
 
@@ -794,6 +956,7 @@
 				nand-ecc-mode = "none";
 				nand-ecc-step-size = <0x800>;
 				nand-ecc-strength = <0x00>;
+				phandle = <0x51>;
 				reg = <0x00>;
 				spi-max-frequency = <0x2faf080>;
 				spi-rx-bus-width = <0x02>;
@@ -803,6 +966,7 @@
 					#address-cells = <0x01>;
 					#size-cells = <0x01>;
 					compatible = "fixed-partitions";
+					phandle = <0x52>;
 
 					partition@0 {
 						label = "bl2";
@@ -838,6 +1002,7 @@
 									macaddr@3e {
 										#nvmem-cell-cells = <0x01>;
 										compatible = "mac-base";
+										phandle = <0x53>;
 										reg = <0x3e 0x06>;
 									};
 								};
@@ -848,11 +1013,12 @@
 							};
 
 							ubi-volume-fit {
-								phandle = <0x3a>;
+								phandle = <0x3b>;
 								volname = "fit";
 							};
 
 							ubi-volume-ubootenv {
+								phandle = <0x54>;
 								volname = "ubootenv";
 
 								nvmem-layout {
@@ -861,6 +1027,7 @@
 							};
 
 							ubi-volume-ubootenv2 {
+								phandle = <0x55>;
 								volname = "ubootenv2";
 
 								nvmem-layout {
@@ -881,7 +1048,8 @@
 			interrupt-controller;
 			interrupt-parent = <0x01>;
 			interrupts = <0x00 0x1f 0x04>;
-			pinctrl-0 = <0x31>;
+			phandle = <0x5e>;
+			pinctrl-0 = <0x32>;
 			pinctrl-names = "default";
 			reg = <0x00 0x1fb58000 0x00 0x8000>;
 			resets = <0x1c 0x2e>;
@@ -890,10 +1058,11 @@
 			mdio {
 				#address-cells = <0x01>;
 				#size-cells = <0x00>;
+				phandle = <0x63>;
 
 				ethernet-phy@9 {
 					compatible = "ethernet-phy-ieee802.3-c22";
-					phandle = <0x32>;
+					phandle = <0x33>;
 					phy-mode = "internal";
 					reg = <0x09>;
 					status = "disabled";
@@ -903,11 +1072,13 @@
 						#size-cells = <0x00>;
 
 						led@0 {
+							phandle = <0x64>;
 							reg = <0x00>;
 							status = "disabled";
 						};
 
 						led@1 {
+							phandle = <0x65>;
 							reg = <0x01>;
 							status = "disabled";
 						};
@@ -917,9 +1088,9 @@
 				ethernet-phy@a {
 					compatible = "ethernet-phy-ieee802.3-c22";
 					interrupts = <0x02>;
-					phandle = <0x33>;
+					phandle = <0x34>;
 					phy-mode = "internal";
-					pinctrl-0 = <0x37>;
+					pinctrl-0 = <0x38>;
 					pinctrl-names = "gbe-led";
 					reg = <0x0a>;
 					status = "okay";
@@ -933,11 +1104,13 @@
 							color = <0x02>;
 							function = "lan";
 							function-enumerator = <0x02>;
+							phandle = <0x66>;
 							reg = <0x00>;
 							status = "okay";
 						};
 
 						led@1 {
+							phandle = <0x67>;
 							reg = <0x01>;
 							status = "disabled";
 						};
@@ -947,9 +1120,9 @@
 				ethernet-phy@b {
 					compatible = "ethernet-phy-ieee802.3-c22";
 					interrupts = <0x03>;
-					phandle = <0x34>;
+					phandle = <0x35>;
 					phy-mode = "internal";
-					pinctrl-0 = <0x38>;
+					pinctrl-0 = <0x39>;
 					pinctrl-names = "gbe-led";
 					reg = <0x0b>;
 					status = "okay";
@@ -963,11 +1136,13 @@
 							color = <0x02>;
 							function = "lan";
 							function-enumerator = <0x03>;
+							phandle = <0x68>;
 							reg = <0x00>;
 							status = "okay";
 						};
 
 						led@1 {
+							phandle = <0x69>;
 							reg = <0x01>;
 							status = "disabled";
 						};
@@ -977,9 +1152,9 @@
 				ethernet-phy@c {
 					compatible = "ethernet-phy-ieee802.3-c22";
 					interrupts = <0x04>;
-					phandle = <0x35>;
+					phandle = <0x36>;
 					phy-mode = "internal";
-					pinctrl-0 = <0x39>;
+					pinctrl-0 = <0x3a>;
 					pinctrl-names = "gbe-led";
 					reg = <0x0c>;
 					status = "okay";
@@ -993,11 +1168,13 @@
 							color = <0x02>;
 							function = "lan";
 							function-enumerator = <0x04>;
+							phandle = <0x6a>;
 							reg = <0x00>;
 							status = "okay";
 						};
 
 						led@1 {
+							phandle = <0x6b>;
 							reg = <0x01>;
 							status = "disabled";
 						};
@@ -1006,7 +1183,7 @@
 
 				ethernet-phy@f {
 					compatible = "ethernet-phy-id03a2.a411";
-					phandle = <0x30>;
+					phandle = <0x31>;
 					reg = <0x0f>;
 					reset-assert-us = <0x2710>;
 					reset-deassert-us = <0x4e20>;
@@ -1031,7 +1208,8 @@
 				#size-cells = <0x00>;
 
 				port@1 {
-					phy-handle = <0x32>;
+					phandle = <0x5f>;
+					phy-handle = <0x33>;
 					phy-mode = "internal";
 					reg = <0x01>;
 					status = "disabled";
@@ -1039,7 +1217,8 @@
 
 				port@2 {
 					label = "lan2";
-					phy-handle = <0x33>;
+					phandle = <0x60>;
+					phy-handle = <0x34>;
 					phy-mode = "internal";
 					reg = <0x02>;
 					status = "okay";
@@ -1047,7 +1226,8 @@
 
 				port@3 {
 					label = "lan3";
-					phy-handle = <0x34>;
+					phandle = <0x61>;
+					phy-handle = <0x35>;
 					phy-mode = "internal";
 					reg = <0x03>;
 					status = "okay";
@@ -1055,14 +1235,15 @@
 
 				port@4 {
 					label = "lan4";
-					phy-handle = <0x35>;
+					phandle = <0x62>;
+					phy-handle = <0x36>;
 					phy-mode = "internal";
 					reg = <0x04>;
 					status = "okay";
 				};
 
 				port@6 {
-					ethernet = <0x36>;
+					ethernet = <0x37>;
 					phy-mode = "internal";
 					reg = <0x06>;
 
@@ -1083,7 +1264,7 @@
 
 		syscon@1fbe3400 {
 			compatible = "airoha,en7581-pbus-csr\0syscon";
-			phandle = <0x26>;
+			phandle = <0x27>;
 			reg = <0x00 0x1fbe3400 0x00 0xff>;
 		};
 
@@ -1103,7 +1284,7 @@
 				phandle = <0x21>;
 
 				gswp2-led0-pins {
-					phandle = <0x37>;
+					phandle = <0x38>;
 
 					mux {
 						function = "phy2_led0";
@@ -1112,7 +1293,7 @@
 				};
 
 				gswp3-led0-pins {
-					phandle = <0x38>;
+					phandle = <0x39>;
 
 					mux {
 						function = "phy3_led0";
@@ -1121,7 +1302,7 @@
 				};
 
 				gswp4-led0-pins {
-					phandle = <0x39>;
+					phandle = <0x3a>;
 
 					mux {
 						function = "phy4_led0";
@@ -1130,7 +1311,7 @@
 				};
 
 				mdio-pins {
-					phandle = <0x31>;
+					phandle = <0x32>;
 
 					conf {
 						output-high;
@@ -1147,11 +1328,12 @@
 			pwm {
 				#pwm-cells = <0x03>;
 				compatible = "airoha,en7581-pwm";
+				phandle = <0x4d>;
 			};
 		};
 
 		thermal-sensor@1efbd000 {
-			#thermal-sensor-cells = <0x00>;
+			#thermal-sensor-cells = <0x01>;
 			airoha,chip-scu = <0x1e>;
 			compatible = "airoha,en7581-thermal";
 			interrupts = <0x00 0x17 0x04>;
@@ -1164,6 +1346,7 @@
 			#size-cells = <0x00>;
 			compatible = "mediatek,mtk-xhci";
 			interrupts = <0x00 0x21 0x04>;
+			phandle = <0x4b>;
 			phys = <0x1d 0x03 0x1d 0x04>;
 			reg = <0x00 0x1fab0000 0x00 0x3e00 0x00 0x1fab3e00 0x00 0x100>;
 			reg-names = "mac\0ippc";
@@ -1172,7 +1355,7 @@
 
 			port@1 {
 				#trigger-source-cells = <0x00>;
-				phandle = <0x3c>;
+				phandle = <0x3d>;
 				reg = <0x01>;
 			};
 		};
@@ -1183,6 +1366,7 @@
 			compatible = "mediatek,mtk-xhci";
 			interrupts = <0x00 0x96 0x04>;
 			mediatek,u3p-dis-msk = <0x01>;
+			phandle = <0x4c>;
 			phys = <0x20 0x03>;
 			reg = <0x00 0x1fad0000 0x00 0x3e00 0x00 0x1fad3e00 0x00 0x100>;
 			reg-names = "mac\0ippc";
@@ -1191,7 +1375,7 @@
 
 			port@1 {
 				#trigger-source-cells = <0x00>;
-				phandle = <0x3b>;
+				phandle = <0x3c>;
 				reg = <0x01>;
 			};
 		};
@@ -1206,6 +1390,7 @@
 
 	sound {
 		compatible = "airoha,an7581-wm8960-sound";
+		phandle = <0x43>;
 		status = "disabled";
 
 		platform {
@@ -1215,7 +1400,15 @@
 
 	thermal-zones {
 
+		cpu-die-thermal {
+			phandle = <0x42>;
+			polling-delay = <0x00>;
+			polling-delay-passive = <0x00>;
+			thermal-sensors = <0x19 0x01>;
+		};
+
 		cpu-thermal {
+			phandle = <0x41>;
 			polling-delay = <0x00>;
 			polling-delay-passive = <0x00>;
 			thermal-sensors = <0x19 0x00>;
@@ -1254,6 +1447,6 @@
 
 	usb-power {
 		compatible = "regulator-output";
-		vout-supply = <0x3d>;
+		vout-supply = <0x3e>;
 	};
 };
