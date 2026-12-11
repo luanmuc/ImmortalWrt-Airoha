@@ -190,9 +190,10 @@ jobs:
         echo "RUNNER_IMAGE_VERSION=${ImageVersion:-unknown}" >> "$GITHUB_ENV"
 
     - name: Restore APT Cache(恢复 APT 包缓存)
-      # 缓存键跟 runner 镜像版本绑定：镜像一更新，旧 .deb 版本对不上就自动换新键。
-      # 首次跑是空缓存（照旧慢），之后命中时 apt 直接用本地 .deb，不再重新下载。
-      # 缓存服务异常不能拖垮编译：退化成无缓存，照旧在线装。
+      # 缓存键跟 runner 镜像版本 + 本 workflow 的提交绑定：镜像或依赖列表
+      # （就在本文件里）一变就换新键，避免固定 key 永远命中旧条目、新 .deb
+      # 存不进去。镜像不变但依赖没变时仍精确命中。缓存服务异常不能拖垮
+      # 编译：退化成无缓存，照旧在线装。
       id: apt-cache
       continue-on-error: true
       uses: actions/cache/restore@v4
@@ -200,7 +201,7 @@ jobs:
         path: |
           /var/cache/apt/archives
           /var/lib/apt/lists
-        key: apt-debs-${{ runner.os }}-${{ env.RUNNER_IMAGE_VERSION }}-v1
+        key: apt-debs-${{ runner.os }}-${{ env.RUNNER_IMAGE_VERSION }}-${{ github.workflow_sha }}-v1
         restore-keys: |
           apt-debs-${{ runner.os }}-${{ env.RUNNER_IMAGE_VERSION }}-
           apt-debs-${{ runner.os }}-
@@ -737,6 +738,10 @@ jobs:
         grep -q "^src-link loong " feeds.conf || \
           echo "src-link loong $GITHUB_WORKSPACE/packages" >> feeds.conf
         ./scripts/feeds update -a
+        # 两处上游 Kconfig 递归依赖：video/qt5base 的 OpenGL choice，
+        # 以及 packages/fwknop 的 FWKNOPD_GPG 条件依赖。defconfig 前处理掉；
+        # 脚本幂等，feed 结构变化时会硬失败。
+        python3 "$GITHUB_WORKSPACE/scripts/patch-kconfig-cycles.py" "$OPENWRT_PATH"
         # ttyd 1.7.7 只调用一次 lws_service()；libwebsockets 5.1.0 每次只推进
         # 一轮事件循环，导致 ttyd 绑定 7681 后立刻退出，LuCI 终端连接被拒绝。
         # 必须在 feeds install / 编译之前把补丁放进 feed 包。
@@ -1117,6 +1122,20 @@ jobs:
             f.write("PKG_VER_TARGETS=%s\n" % " ".join(targets))
         PY
 
+    - name: Compute DL Cache Key(计算 DL 缓存键)
+      # 固定 key 只能存第一版：配置/feed 更新后 dl/ 里新增的 tarball 永远
+      # 进不了缓存。把选中的包列表、版本锁定、feed HEAD 和第三方包内容
+      # 算进 key：内容不变时精确命中，内容一变就走 restore-key 并保存新条目。
+      id: dlkey
+      env:
+        ARCHPKG: ${{ steps.tckey.outputs.archpkg }}
+      run: |
+        set -eu
+        HASH=$(python3 "$GITHUB_WORKSPACE/scripts/compute-dl-cache-key.py" "$OPENWRT_PATH")
+        KEY="dl-${REPO_BRANCH}-${ARCHPKG}-${HASH}"
+        echo "key=$KEY" >> "$GITHUB_OUTPUT"
+        echo "DL 缓存键: $KEY"
+
     - name: Restore DL Cache(恢复软件包源码缓存)
       # dl/ 里是各软件包的源码 tarball，与源码分支、工具链键绑定。
       # 命中后 make download 只补缺的，通常能省 3~8 分钟。
@@ -1125,8 +1144,9 @@ jobs:
       uses: actions/cache/restore@v4
       with:
         path: ${{ env.OPENWRT_PATH }}/dl
-        key: dl-${{ env.REPO_BRANCH }}-${{ steps.tckey.outputs.archpkg }}
+        key: ${{ steps.dlkey.outputs.key }}
         restore-keys: |
+          dl-${{ env.REPO_BRANCH }}-${{ steps.tckey.outputs.archpkg }}-
           dl-${{ env.REPO_BRANCH }}-
 
     - name: Go Cache Key(计算 Go 缓存键)
@@ -1197,12 +1217,64 @@ jobs:
     - name: Save DL Cache(保存软件包源码缓存)
       # 必须在这里存，不能等 job 结束的 post 阶段：编译完分区已接近写满，
       # 在 post 阶段打包会报 "No space left on device"，整份缓存丢掉
+      id: savedl
       if: steps.dl-cache.outputs.cache-hit != 'true'
       continue-on-error: true
       uses: actions/cache/save@v4
       with:
         path: ${{ env.OPENWRT_PATH }}/dl
-        key: ${{ steps.dl-cache.outputs.cache-primary-key }}
+        key: ${{ steps.dlkey.outputs.key }}
+
+    - name: Verify DL Cache Saved(确认 DL 缓存真的存上了)
+      # actions/cache/save 会把部分失败当 warning 返回 success，必须回查
+      # API；否则下一轮仍会命中旧条目，新增 tarball 又丢一次。
+      id: verifydl
+      if: steps.savedl.outcome == 'success'
+      continue-on-error: true
+      run: |
+        set -u
+        key="${{ steps.dlkey.outputs.key }}"
+        echo "查 key: $key"
+        for i in 1 2 3 4 5; do
+          found=$(curl -s -H "Authorization: token $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/caches?per_page=100" \
+            | jq -r --arg k "$key" '.actions_caches[] | select(.key == $k) | .size_in_bytes')
+          if [ -n "$found" ]; then
+            echo "DL 缓存已入库 $key -> $((found/1024/1024)) MB"
+            exit 0
+          fi
+          echo "第 $i 次未查到，$( [ $i -lt 5 ] && echo '等 10 秒' || echo '放弃' )"
+          [ $i -lt 5 ] && sleep 10
+        done
+        echo "::error::DL 缓存未入库，跳过清理旧 DL 缓存"
+        exit 1
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Drop Old DL Cache(清理旧 DL 缓存)
+      # 内容寻址会随配置/feed 更新产生新条目；保存并回查成功后再删旧的，
+      # 避免把唯一一份也丢掉。GitHub 每仓库缓存配额有限，必须控制条数。
+      if: steps.verifydl.outcome == 'success'
+      continue-on-error: true
+      run: |
+        set -u
+        keep="$KEEP"
+        prefix="dl-${{ env.REPO_BRANCH }}-${{ steps.tckey.outputs.archpkg }}"
+        echo "保留: $keep"
+        ids=$(curl -s -H "Authorization: token $GH_TOKEN" \
+          "https://api.github.com/repos/${{ github.repository }}/actions/caches?per_page=100" \
+          | jq -r --arg keep "$keep" --arg prefix "$prefix" \
+              '.actions_caches[] | select(.key | startswith($prefix)) | select(.key != $keep) | .id')
+        if [ -z "$ids" ]; then echo "没有需要清理的旧 DL 缓存条目"; fi
+        for id in $ids; do
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+            -H "Authorization: token $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/caches/$id")
+          echo "删除旧 DL 缓存 $id -> HTTP $code"
+        done
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        KEEP: ${{ steps.dlkey.outputs.key }}
 
     - name: Precompile Overridden Packages(先编被覆盖的包)
       if: env.PKG_VER_TARGETS != ''
