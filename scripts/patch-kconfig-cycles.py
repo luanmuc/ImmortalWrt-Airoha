@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Break the two Kconfig recursive-dependency cycles reported by defconfig.
+"""Break the Kconfig recursive-dependency cycles reported by defconfig.
 
-Both are upstream structure problems, not config mistakes:
+These are upstream structure problems, not config mistakes:
 
 1. video feed / qt5base
-   `choice "Which OpenGL variant to use"` depends on PACKAGE_qt5base-gui,
-   while the generated PACKAGE_qt5base-gui depends on the choice's selected
-   OPENGLES2 symbol.  The options are only meaningful under qt5base-gui, so
-   the extra `depends on PACKAGE_qt5base-gui` is redundant; remove only that
-   line inside the choice, leaving BUILD_qt5base-gui_DRM's legitimate
-   dependency alone.
+   `choice "Which OpenGL variant to use"` and `config BUILD_qt5base-gui_DRM`
+   both `depends on PACKAGE_qt5base-gui`.  The generated PACKAGE_qt5base-gui
+   depends on the choice's selected OPENGLES2 symbol, and the linuxfb plugin
+   selects PACKAGE_qt5base-gui while depending on BUILD_qt5base-gui_DRM.
+   Both options are only meaningful under qt5base-gui, so the extra package
+   dependencies are redundant; removing them breaks the loops without hiding
+   or changing any package selection.
 
 2. packages feed / fwknop
    `FWKNOPD_GPG` selects PACKAGE_gnupg2, but the fwknopd/fwknop/libfko
@@ -56,29 +57,40 @@ def patch_qt5(tree: Path) -> bool:
     )
     if choice is None or 'prompt "Which OpenGL variant to use"' not in choice.group("body"):
         die(f"{path} 里找不到 OpenGL choice")
-    if "depends on PACKAGE_qt5base-gui" not in choice.group("body"):
-        print(f"qt5base already patched: {path}")
-        return True
+    if "config BUILD_qt5base-gui_DRM" not in text:
+        die(f"{path} 里找不到 BUILD_qt5base-gui_DRM")
 
     lines = text.splitlines(keepends=True)
     out: list[str] = []
     in_choice = False
-    removed = False
+    in_drm = False
+    removed_choice = False
+    removed_drm = False
     for line in lines:
         stripped = line.strip()
         if stripped == "choice":
             in_choice = True
+            in_drm = False
         elif stripped == "endchoice":
             in_choice = False
-        if in_choice and stripped == "depends on PACKAGE_qt5base-gui":
-            removed = True
-            continue
+        elif stripped.startswith("config "):
+            in_drm = stripped.split(None, 1)[1] == "BUILD_qt5base-gui_DRM"
+        if stripped == "depends on PACKAGE_qt5base-gui":
+            if in_choice:
+                removed_choice = True
+                continue
+            if in_drm:
+                removed_drm = True
+                continue
         out.append(line)
 
-    if not removed:
-        die(f"{path} 的 choice 依赖格式与预期不符")
+    if not removed_choice and not removed_drm:
+        print(f"qt5base already patched: {path}")
+        return True
+    if removed_choice != removed_drm:
+        die(f"{path} 只找到一个 qt5base-gui 依赖：choice={removed_choice}, drm={removed_drm}")
     path.write_text("".join(out), encoding="utf-8")
-    print(f"removed qt5base OpenGL choice dependency: {path}")
+    print(f"removed qt5base GUI dependencies (choice + DRM): {path}")
     return True
 
 
