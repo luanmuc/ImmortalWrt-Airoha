@@ -99,12 +99,13 @@ sync_thirdparty_if_needed() {
     fi
 }
 
-# ttyd 1.7.7 只调用一次 lws_service()；libwebsockets 5.x 每次只推进一轮
-# 事件循环，结果 ttyd 绑定端口后立刻退出。补丁必须赶在 feeds install
-# 和编译之前落到 feed 包里，与 CI 的 Install Feeds 步骤顺序一致。
+# ttyd 1.7.7-r2 起上游已带 110-run-libuv-loop-directly.patch（把单次
+# lws_service 改为 uv_run）。旧 r1 快照仍由脚本安装我们的 100 补丁；检测到
+# 上游修复时脚本会跳过安装并移除残留的 100，避免两个补丁改同一行而冲突。
+# 处理必须赶在 feeds install 和编译之前，与 CI 的 Install Feeds 步骤顺序一致。
 apply_ttyd_lws_patch() {
     [ -d "$SRC_DIR/feeds" ] || return 0
-    info "给 ttyd 安装 libwebsockets 5.x 事件循环补丁"
+    info "检查 ttyd libwebsockets 5.x 事件循环修复"
     python3 "$REPO_ROOT/scripts/patch-ttyd-lws-service.py" "$SRC_DIR" || \
         die "ttyd 补丁安装失败（版本不匹配或 package 缺失）"
     # 复用旧 build_dir 时，仅新增 patches 文件不一定会触发重编；清掉 ttyd

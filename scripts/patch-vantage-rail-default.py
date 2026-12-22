@@ -7,7 +7,12 @@
 （上游"删键=收起"与"空=收起"是自洽的，改了默认就必须把收起也记下来，
   否则收起重载后又变回展开。）
 
-只改固定锚点，找不到就失败 —— 上游重构后要立刻发现，不能静默失效。
+上游 1.4.x 把展开状态集中到 `pref` 变量里：初始值、railDestination 的判断
+和点击切换都直接比较 'pinned'，收起时仍然删键写 null。这里同样把"没有记录"
+当作展开（pinned），把收起显式写成 'collapsed'，避免重载后又弹回展开。
+
+同时兼容 1.3.x 与 1.4.x 的菜单脚本结构；只改固定锚点，找不到就失败 ——
+上游重构后要立刻发现，不能静默失效。
 """
 import pathlib
 import sys
@@ -18,17 +23,31 @@ MENU_REL = "htdocs/luci-static/resources/menu-vantage.js"
 HEADER_OLD = "try { rail = localStorage.getItem('vantage.rail') || ''; } catch (e) {}"
 HEADER_NEW = "try { rail = localStorage.getItem('vantage.rail') || 'pinned'; } catch (e) {}"
 
-MENU_OLD = "storageSet(RAIL_KEY, pinned ? null : 'pinned');"
-MENU_NEW = "storageSet(RAIL_KEY, pinned ? 'collapsed' : 'pinned');"
+# 1.3.x
+LEGACY_MENU_OLD = "storageSet(RAIL_KEY, pinned ? null : 'pinned');"
+LEGACY_MENU_NEW = "storageSet(RAIL_KEY, pinned ? 'collapsed' : 'pinned');"
+
+# 1.4.x
+NEW_GUARD_OLD = "storageGet(RAIL_KEY) !== 'pinned') return null;"
+NEW_GUARD_NEW = "storageGet(RAIL_KEY) === 'collapsed') return null;"
+NEW_READ_OLD = "let pref = storageGet(RAIL_KEY);"
+NEW_READ_NEW = "let pref = storageGet(RAIL_KEY) || 'pinned';"
+NEW_TOGGLE_OLD = "pref = this.isPinned() ? null : 'pinned';"
+NEW_TOGGLE_NEW = "pref = this.isPinned() ? 'collapsed' : 'pinned';"
 
 
-def patch(path: pathlib.Path, old: str, new: str) -> bool:
+def apply_replacements(path: pathlib.Path, replacements: list[tuple[str, str, str]]) -> bool:
     text = path.read_text()
-    if new in text:
+    original = text
+    for old, new, label in replacements:
+        if new in text:
+            continue
+        if text.count(old) != 1:
+            raise SystemExit(f"ERROR: {path} 里找不到唯一锚点（{label}），上游可能改过结构")
+        text = text.replace(old, new, 1)
+    if text == original:
         return False
-    if text.count(old) != 1:
-        raise SystemExit(f"ERROR: {path} 里找不到唯一锚点，上游可能改过结构")
-    path.write_text(text.replace(old, new, 1))
+    path.write_text(text)
     return True
 
 
@@ -38,9 +57,21 @@ def main() -> None:
         raise SystemExit(f"ERROR: 找不到 {root}（先跑 scripts/sync-thirdparty.sh）")
 
     changed = []
-    if patch(root / HEADER_REL, HEADER_OLD, HEADER_NEW):
+    header = root / HEADER_REL
+    if apply_replacements(header, [(HEADER_OLD, HEADER_NEW, "header rail 默认值")]):
         changed.append(HEADER_REL)
-    if patch(root / MENU_REL, MENU_OLD, MENU_NEW):
+
+    menu = root / MENU_REL
+    menu_text = menu.read_text()
+    if LEGACY_MENU_OLD in menu_text or LEGACY_MENU_NEW in menu_text:
+        replacements = [(LEGACY_MENU_OLD, LEGACY_MENU_NEW, "1.3.x 收起状态")]
+    else:
+        replacements = [
+            (NEW_GUARD_OLD, NEW_GUARD_NEW, "1.4.x railDestination 默认"),
+            (NEW_READ_OLD, NEW_READ_NEW, "1.4.x 初始 pref 默认"),
+            (NEW_TOGGLE_OLD, NEW_TOGGLE_NEW, "1.4.x 收起状态"),
+        ]
+    if apply_replacements(menu, replacements):
         changed.append(MENU_REL)
 
     if changed:
